@@ -14,11 +14,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
 ::-webkit-scrollbar{width:6px;height:6px}
 ::-webkit-scrollbar-thumb{background:#CBD5E1;border-radius:3px}
 input,textarea,select,button{font-family:inherit}
-.od-card{transition:box-shadow .15s,transform .15s}
-.od-card.dragging{opacity:.4;transform:rotate(2deg)}
-.od-col.dragover{background:#EDE9FE !important;border-color:#7C3AED !important}
 @keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.od-card{animation:fadeIn .2s}
+.od-row{animation:fadeIn .15s}
+select.st-pill{appearance:none;-webkit-appearance:none;text-align:center}
 </style>
 </head>
 <body>
@@ -30,7 +28,6 @@ const API="/api/od";
 let API_KEY=localStorage.getItem("od_api_key")||"";
 const ST=["Mới","Đã đặt","Hàng về","Đã gửi"];
 const STC={"Mới":"#94A3B8","Đã đặt":"#D97706","Hàng về":"#0D9488","Đã gửi":"#16A34A"};
-const STBG={"Mới":"#F8FAFC","Đã đặt":"#FFFBEB","Hàng về":"#F0FDFA","Đã gửi":"#F0FDF4"};
 
 async function GET(){
   const r=await fetch(API,{headers:{"x-api-key":API_KEY}});
@@ -44,6 +41,14 @@ async function POST(b){
   if(r.status===401){API_KEY="";localStorage.removeItem("od_api_key");throw new Error("Phiên hết hạn — reload trang");}
   return j;
 }
+
+const AVT_COLORS=["#7C3AED","#E8567F","#D97706","#0D9488"];
+const hashStr=s=>{let h=0;for(let i=0;i<s.length;i++)h=((h<<5)-h)+s.charCodeAt(i);return Math.abs(h);};
+const getInitials=name=>{const p=String(name||"").trim().split(/\s+/);return p.length>=2?(p[0][0]+p[p.length-1][0]).toUpperCase():String(name||"X").slice(0,2).toUpperCase();};
+const Avatar=({name,size})=>{
+  const s=size||26;
+  return <div style={{width:s,height:s,borderRadius:"50%",background:AVT_COLORS[hashStr(String(name||""))%AVT_COLORS.length],display:"flex",alignItems:"center",justifyContent:"center",fontSize:s*0.38,fontWeight:700,color:"#fff",flexShrink:0}}>{getInitials(name)}</div>;
+};
 
 function Login({onLogin}){
   const [pw,setPw]=useState("");
@@ -73,8 +78,8 @@ function App(){
   const [toast,setToast]=useState("");
   const [mForm,setMForm]=useState(null); // null | {} (thêm) | order (sửa)
   const [search,setSearch]=useState("");
-  const [showPaid,setShowPaid]=useState("all"); // all | paid | unpaid
-  const dragItem=useRef(null);
+  const [stFilter,setStFilter]=useState("all");  // all | 1 trạng thái
+  const [payFilter,setPayFilter]=useState("all"); // all | paid | unpaid
   const toastT=useRef(null);
 
   const msg=useCallback(s=>{setToast(s);clearTimeout(toastT.current);toastT.current=setTimeout(()=>setToast(""),2500);},[]);
@@ -89,38 +94,29 @@ function App(){
   useEffect(()=>{if(auth)load();},[auth,load]);
   useEffect(()=>{if(!auth)return;const iv=setInterval(()=>load(true),45000);return()=>clearInterval(iv);},[auth,load]);
 
+  // đếm theo trạng thái
+  const counts=useMemo(()=>{
+    const m={all:orders.length};ST.forEach(s=>m[s]=0);
+    orders.forEach(o=>{m[o.trangThai]=(m[o.trangThai]||0)+1;});
+    return m;
+  },[orders]);
+
   const filtered=useMemo(()=>{
-    let list=orders;
+    let list=[...orders].sort((a,b)=>b.id-a.id); // mới nhất lên đầu
     const q=search.trim().toLowerCase();
     if(q)list=list.filter(o=>o.tenKhach.toLowerCase().includes(q)||o.matHang.toLowerCase().includes(q)||(o.note||"").toLowerCase().includes(q));
-    if(showPaid==="paid")list=list.filter(o=>o.paid);
-    if(showPaid==="unpaid")list=list.filter(o=>!o.paid);
+    if(stFilter!=="all")list=list.filter(o=>o.trangThai===stFilter);
+    if(payFilter==="paid")list=list.filter(o=>o.paid);
+    if(payFilter==="unpaid")list=list.filter(o=>!o.paid);
     return list;
-  },[orders,search,showPaid]);
+  },[orders,search,stFilter,payFilter]);
 
-  const byStatus=useMemo(()=>{
-    const m={};ST.forEach(s=>m[s]=[]);
-    filtered.forEach(o=>{(m[o.trangThai]||m["Mới"]).push(o);});
-    return m;
-  },[filtered]);
-
-  // ── kéo thả ──
-  const onDrop=async(status,beforeOrder)=>{
-    const o=dragItem.current;dragItem.current=null;
-    if(!o)return;
-    const col=byStatus[status].filter(x=>x.id!==o.id);
-    let beforeKey=null,afterKey=null;
-    if(beforeOrder){
-      const idx=col.findIndex(x=>x.id===beforeOrder.id);
-      afterKey=beforeOrder.sortKey;
-      if(idx>0)beforeKey=col[idx-1].sortKey;
-    }else if(col.length){
-      beforeKey=col[col.length-1].sortKey;
-    }
-    // optimistic
-    setOrders(prev=>prev.map(x=>x.id===o.id?{...x,trangThai:status,sortKey:afterKey!==null?(beforeKey!==null?(beforeKey+afterKey)/2:afterKey-1):(beforeKey!==null?beforeKey+1:x.sortKey)}:x));
-    const r=await POST({action:"move",id:o.id,trangThai:status,beforeKey,afterKey});
-    if(r.error){msg("❌ "+r.error);load(true);}
+  // ── đổi trạng thái: select pill như web2 ──
+  const setStatus=async(o,newSt)=>{
+    if(newSt===o.trangThai)return;
+    setOrders(prev=>prev.map(x=>x.id===o.id?{...x,trangThai:newSt}:x));
+    const r=await POST({action:"update",id:o.id,trangThai:newSt});
+    if(r.error){msg("❌ "+r.error);load(true);}else msg(`→ ${newSt}`);
   };
 
   const togglePaid=async(o)=>{
@@ -137,34 +133,69 @@ function App(){
     if(r.error){msg("❌ "+r.error);load(true);}else msg("🗑 Đã xoá");
   };
 
-  const stats=useMemo(()=>({
-    total:orders.length,
-    unpaid:orders.filter(o=>!o.paid).length,
-    done:orders.filter(o=>o.trangThai==="Đã gửi").length,
-  }),[orders]);
+  const unpaidCount=orders.filter(o=>!o.paid).length;
 
   if(!auth)return <Login onLogin={()=>{setAuth(true);}}/>;
 
-  return <div style={{minHeight:"100vh",display:"flex",flexDirection:"column"}}>
+  return <div style={{minHeight:"100vh",maxWidth:720,margin:"0 auto",padding:"0 0 80px"}}>
     {/* header */}
-    <div style={{background:"#fff",borderBottom:"1px solid #E2E8F0",padding:"10px 14px",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",position:"sticky",top:0,zIndex:50}}>
-      <span style={{fontSize:17,fontWeight:800,color:"#1E293B"}}>📒 Sổ đơn OD</span>
-      <span style={{fontSize:11,color:"#64748B"}}>{stats.total} đơn · {stats.unpaid} chưa TT · {stats.done} đã gửi</span>
-      <div style={{flex:1}}/>
-      <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Tìm khách / mặt hàng" style={{padding:"7px 12px",border:"1px solid #E2E8F0",borderRadius:10,fontSize:12,width:180,maxWidth:"45vw"}}/>
-      <select value={showPaid} onChange={e=>setShowPaid(e.target.value)} style={{padding:"7px 10px",border:"1px solid #E2E8F0",borderRadius:10,fontSize:12,background:"#fff",cursor:"pointer"}}>
-        <option value="all">💳 Tất cả</option>
-        <option value="unpaid">⏳ Chưa TT</option>
-        <option value="paid">💰 Đã TT</option>
-      </select>
-      <button onClick={()=>load()} style={{padding:"7px 12px",borderRadius:10,border:"1px solid #E2E8F0",background:"#fff",fontSize:12,cursor:"pointer"}}>🔄</button>
-      <button onClick={()=>setMForm({})} style={{padding:"7px 14px",borderRadius:10,border:"none",background:"#7C3AED",color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>＋ Thêm đơn</button>
+    <div style={{background:"#fff",borderBottom:"1px solid #E2E8F0",padding:"10px 14px",position:"sticky",top:0,zIndex:50}}>
+      <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
+        <span style={{fontSize:17,fontWeight:800,color:"#1E293B"}}>📒 Sổ đơn OD</span>
+        <span style={{fontSize:11,color:"#64748B"}}>{orders.length} đơn · {unpaidCount} chưa TT</span>
+        <div style={{flex:1}}/>
+        <button onClick={()=>load()} style={{padding:"6px 10px",borderRadius:10,border:"1px solid #E2E8F0",background:"#fff",fontSize:12,cursor:"pointer"}}>🔄</button>
+        <button onClick={()=>setMForm({})} style={{padding:"6px 14px",borderRadius:10,border:"none",background:"#7C3AED",color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>＋ Thêm đơn</button>
+      </div>
+      {/* lọc trạng thái */}
+      <div style={{display:"flex",gap:4,overflowX:"auto",paddingBottom:2,marginBottom:6}}>
+        <button onClick={()=>setStFilter("all")} style={{padding:"4px 10px",borderRadius:14,border:"none",fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap",background:stFilter==="all"?"#1E293B":"#E2E8F0",color:stFilter==="all"?"#fff":"#475569"}}>Tất cả ({counts.all})</button>
+        {ST.map(s=><button key={s} onClick={()=>setStFilter(stFilter===s?"all":s)} style={{padding:"4px 10px",borderRadius:14,border:"none",fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap",background:stFilter===s?STC[s]:STC[s]+"20",color:stFilter===s?"#fff":STC[s]}}>{s} ({counts[s]||0})</button>)}
+      </div>
+      <div style={{display:"flex",gap:6}}>
+        <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Tìm khách / mặt hàng" style={{flex:1,padding:"7px 12px",border:"1px solid #E2E8F0",borderRadius:10,fontSize:12}}/>
+        <select value={payFilter} onChange={e=>setPayFilter(e.target.value)} style={{padding:"7px 10px",border:"1px solid #E2E8F0",borderRadius:10,fontSize:12,background:"#fff",cursor:"pointer"}}>
+          <option value="all">💳 Tất cả</option>
+          <option value="unpaid">⏳ Chưa TT</option>
+          <option value="paid">💰 Đã TT</option>
+        </select>
+      </div>
     </div>
 
-    {/* kanban */}
+    {/* danh sách đơn */}
     {loading?<div style={{padding:60,textAlign:"center",color:"#64748B"}}>Đang tải...</div>
-    :<div style={{flex:1,display:"flex",gap:10,padding:12,overflowX:"auto",alignItems:"flex-start"}}>
-      {ST.map(s=><Column key={s} status={s} list={byStatus[s]} dragItem={dragItem} onDrop={onDrop} togglePaid={togglePaid} onEdit={o=>setMForm(o)} onDel={del}/>)}
+    :<div style={{padding:10,display:"flex",flexDirection:"column",gap:8}}>
+      {filtered.length===0&&<div style={{padding:40,textAlign:"center",color:"#94A3B8",fontSize:13,background:"#fff",borderRadius:14,border:"1px dashed #CBD5E1"}}>
+        {orders.length===0?"Chưa có đơn nào — bấm ＋ Thêm đơn":"Không có đơn khớp bộ lọc"}
+      </div>}
+      {filtered.map(o=>{
+        const fbUrl=o.linkFb&&(o.linkFb.startsWith("http")?o.linkFb:"https://"+o.linkFb);
+        return <div key={o.id} className="od-row" style={{background:"#fff",borderRadius:14,border:"1px solid #E2E8F0",padding:"10px 12px",boxShadow:"0 1px 3px rgba(0,0,0,.05)"}}>
+          <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
+            <Avatar name={o.tenKhach}/>
+            <div style={{flex:1,minWidth:0}}>
+              <div style={{display:"flex",alignItems:"center",gap:6}}>
+                <span style={{fontSize:14,fontWeight:700,color:"#1E293B",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{o.tenKhach}</span>
+                {fbUrl&&<a href={fbUrl} target="_blank" rel="noreferrer" title={o.linkFb} style={{fontSize:13,textDecoration:"none",flexShrink:0}}>🔗</a>}
+              </div>
+              <span style={{fontSize:10,color:"#94A3B8"}}>{o.ngayTao}</span>
+            </div>
+            {/* ★ thanh trạng thái: ấn vào bung ra các trạng thái (như web 1/2) */}
+            <select className="st-pill" value={o.trangThai} onChange={e=>setStatus(o,e.target.value)}
+              style={{padding:"5px 8px",borderRadius:8,border:`1.5px solid ${STC[o.trangThai]}40`,background:STC[o.trangThai]+"15",color:STC[o.trangThai],fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>
+              {ST.map(s=><option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+          {o.matHang&&<div style={{fontSize:12.5,color:"#475569",marginBottom:6,whiteSpace:"pre-wrap",wordBreak:"break-word",paddingLeft:34}}>{o.matHang}</div>}
+          {o.note&&<div style={{fontSize:11,color:"#94A3B8",fontStyle:"italic",marginBottom:6,paddingLeft:34}}>📝 {o.note}</div>}
+          <div style={{display:"flex",alignItems:"center",gap:6,paddingLeft:34}}>
+            <button onClick={()=>togglePaid(o)} style={{padding:"4px 12px",borderRadius:8,border:"none",fontSize:11,fontWeight:700,cursor:"pointer",background:o.paid?"#DCFCE7":"#FEF3C7",color:o.paid?"#15803D":"#B45309"}}>{o.paid?"💰 Đã TT":"⏳ Chưa TT"}</button>
+            <div style={{flex:1}}/>
+            <button onClick={()=>setMForm(o)} style={{border:"none",background:"none",cursor:"pointer",fontSize:13,padding:4}} title="Sửa">✏️</button>
+            <button onClick={()=>del(o)} style={{border:"none",background:"none",cursor:"pointer",fontSize:13,padding:4}} title="Xoá">🗑</button>
+          </div>
+        </div>;
+      })}
     </div>}
 
     {/* form modal */}
@@ -172,52 +203,6 @@ function App(){
 
     {/* toast */}
     {toast&&<div style={{position:"fixed",bottom:20,left:"50%",transform:"translateX(-50%)",background:"#1E293B",color:"#fff",padding:"10px 20px",borderRadius:12,fontSize:13,fontWeight:600,zIndex:200,boxShadow:"0 8px 24px rgba(0,0,0,.3)",whiteSpace:"nowrap"}}>{toast}</div>}
-  </div>;
-}
-
-function Column({status,list,dragItem,onDrop,togglePaid,onEdit,onDel}){
-  const [over,setOver]=useState(false);
-  return <div
-    className={"od-col"+(over?" dragover":"")}
-    onDragOver={e=>{e.preventDefault();setOver(true);}}
-    onDragLeave={()=>setOver(false)}
-    onDrop={e=>{e.preventDefault();setOver(false);onDrop(status,null);}}
-    style={{flex:"1 0 240px",minWidth:240,maxWidth:340,background:STBG[status],border:"1.5px solid #E2E8F0",borderRadius:14,padding:8,display:"flex",flexDirection:"column",maxHeight:"calc(100vh - 90px)"}}>
-    <div style={{display:"flex",alignItems:"center",gap:6,padding:"4px 6px 8px"}}>
-      <span style={{width:10,height:10,borderRadius:"50%",background:STC[status]}}/>
-      <span style={{fontSize:13,fontWeight:800,color:"#1E293B"}}>{status}</span>
-      <span style={{fontSize:11,fontWeight:700,color:"#fff",background:STC[status],borderRadius:10,padding:"1px 8px",marginLeft:"auto"}}>{list.length}</span>
-    </div>
-    <div style={{overflowY:"auto",flex:1,display:"flex",flexDirection:"column",gap:6,paddingBottom:4}}>
-      {list.map(o=><Card key={o.id} o={o} dragItem={dragItem} onDropBefore={()=>onDrop(status,o)} togglePaid={togglePaid} onEdit={onEdit} onDel={onDel}/>)}
-      {list.length===0&&<div style={{padding:"24px 8px",textAlign:"center",color:"#94A3B8",fontSize:11,border:"1.5px dashed #CBD5E1",borderRadius:10}}>Kéo đơn vào đây</div>}
-    </div>
-  </div>;
-}
-
-function Card({o,dragItem,onDropBefore,togglePaid,onEdit,onDel}){
-  const [drag,setDrag]=useState(false);
-  const fbUrl=o.linkFb&&(o.linkFb.startsWith("http")?o.linkFb:"https://"+o.linkFb);
-  return <div
-    className={"od-card"+(drag?" dragging":"")}
-    draggable
-    onDragStart={e=>{dragItem.current=o;setDrag(true);e.dataTransfer.effectAllowed="move";}}
-    onDragEnd={()=>setDrag(false)}
-    onDragOver={e=>e.preventDefault()}
-    onDrop={e=>{e.preventDefault();e.stopPropagation();onDropBefore();}}
-    style={{background:"#fff",borderRadius:12,border:"1px solid #E2E8F0",padding:"10px 12px",cursor:"grab",boxShadow:"0 1px 3px rgba(0,0,0,.06)"}}>
-    <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:4}}>
-      <span style={{fontSize:13,fontWeight:700,color:"#1E293B",flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{o.tenKhach}</span>
-      {fbUrl&&<a href={fbUrl} target="_blank" rel="noreferrer" onClick={e=>e.stopPropagation()} title={o.linkFb} style={{fontSize:13,textDecoration:"none"}}>🔗</a>}
-    </div>
-    {o.matHang&&<div style={{fontSize:12,color:"#475569",marginBottom:6,whiteSpace:"pre-wrap",wordBreak:"break-word"}}>{o.matHang}</div>}
-    {o.note&&<div style={{fontSize:11,color:"#94A3B8",fontStyle:"italic",marginBottom:6}}>{o.note}</div>}
-    <div style={{display:"flex",alignItems:"center",gap:6}}>
-      <button onClick={e=>{e.stopPropagation();togglePaid(o);}} style={{padding:"4px 10px",borderRadius:8,border:"none",fontSize:11,fontWeight:700,cursor:"pointer",background:o.paid?"#DCFCE7":"#FEF3C7",color:o.paid?"#15803D":"#B45309"}}>{o.paid?"💰 Đã TT":"⏳ Chưa TT"}</button>
-      <span style={{fontSize:9,color:"#CBD5E1",marginLeft:"auto"}}>{o.ngayTao}</span>
-      <button onClick={e=>{e.stopPropagation();onEdit(o);}} style={{border:"none",background:"none",cursor:"pointer",fontSize:12,padding:2}} title="Sửa">✏️</button>
-      <button onClick={e=>{e.stopPropagation();onDel(o);}} style={{border:"none",background:"none",cursor:"pointer",fontSize:12,padding:2}} title="Xoá">🗑</button>
-    </div>
   </div>;
 }
 
