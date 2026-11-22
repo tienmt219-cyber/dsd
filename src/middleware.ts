@@ -4,7 +4,7 @@ export function middleware(request: NextRequest) {
   const token = request.cookies.get("token")?.value;
   const { pathname } = request.nextUrl;
 
-  if (pathname.startsWith("/api/auth") || pathname.startsWith("/api/dreamteam") || pathname === "/dreamteam.html" || pathname === "/dreamteam" || pathname === "/dreamteam2.html" || pathname === "/dreamteam2") {
+  if (pathname.startsWith("/api/auth") || pathname.startsWith("/api/dreamteam") || pathname.startsWith("/api/od") || pathname === "/dreamteam.html" || pathname === "/dreamteam" || pathname === "/dreamteam2.html" || pathname === "/dreamteam2" || pathname === "/od.html" || pathname === "/od") {
     return NextResponse.next();
   }
 

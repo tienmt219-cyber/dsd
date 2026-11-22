@@ -262,3 +262,17 @@ model DtSetting {
   key   String @id
   value String @default("")
 }
+
+// ── Web OD: sổ đơn nội bộ đơn giản (dev3.db) ──
+model OdOrder {
+  id        Int     @id @default(autoincrement())
+  tenKhach  String
+  linkFb    String  @default("")
+  matHang   String  @default("")
+  trangThai String  @default("Mới")
+  paid      Boolean @default(false)
+  note      String  @default("")
+  sortKey   Float   @default(0)
+  ngayTao   String  @default("")
+  updatedAt DateTime @updatedAt
+}
