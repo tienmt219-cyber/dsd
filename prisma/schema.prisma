@@ -271,6 +271,7 @@ model OdOrder {
   maSP      String  @default("")
   tenSP     String  @default("")
   gia       Float   @default(0)
+  giaGoc    Float   @default(0)
   soLuong   Int     @default(1)
   trangThai String  @default("Chưa đặt")
   paid      Boolean @default(false)
@@ -280,11 +281,12 @@ model OdOrder {
 }
 
 model OdProduct {
-  id    Int    @id @default(autoincrement())
-  maSP  String @unique
-  tenSP String @default("")
-  gia   Float  @default(0)
-  note  String @default("")
+  id     Int    @id @default(autoincrement())
+  maSP   String @unique
+  tenSP  String @default("")
+  gia    Float  @default(0)
+  giaGoc Float  @default(0)
+  note   String @default("")
 }
 
 model StaffOrder {

@@ -22,10 +22,15 @@ function json(data: unknown, status = 200) {
 const ST = ["Chưa đặt", "Đã đặt"];
 
 async function listAll(role: "admin" | "staff") {
-  const [orders, products] = await Promise.all([
+  let [orders, products] = await Promise.all([
     prisma3.odOrder.findMany({ orderBy: { id: "desc" } }),
     prisma3.odProduct.findMany({ orderBy: { maSP: "asc" } }),
   ]);
+  // nhân viên không thấy giá gốc (không tính được lãi)
+  if (role === "staff") {
+    orders = orders.map((o) => ({ ...o, giaGoc: 0 }));
+    products = products.map((p) => ({ ...p, giaGoc: 0 }));
+  }
   // STK dùng chung từ web1 (DtSetting dev.db)
   let bank = "";
   try {
@@ -74,6 +79,7 @@ export async function POST(request: NextRequest) {
             maSP,
             tenSP: p?.tenSP ?? "",
             gia: p?.gia ?? 0,
+            giaGoc: p?.giaGoc ?? 0,
             soLuong,
             trangThai: ST.includes(String(body.trangThai)) ? String(body.trangThai) : "Chưa đặt",
             paid: false,
@@ -96,7 +102,7 @@ export async function POST(request: NextRequest) {
           const maSP = String(body.maSP).trim().toUpperCase();
           data.maSP = maSP;
           const p = await prisma3.odProduct.findFirst({ where: { maSP } });
-          if (p) { data.tenSP = p.tenSP; data.gia = p.gia; }
+          if (p) { data.tenSP = p.tenSP; data.gia = p.gia; data.giaGoc = p.giaGoc; }
         }
         if (body.trangThai !== undefined && ST.includes(String(body.trangThai))) {
           data.trangThai = String(body.trangThai);
@@ -139,6 +145,7 @@ export async function POST(request: NextRequest) {
             maSP,
             tenSP: String(body.tenSP ?? "").trim(),
             gia: Number(body.gia) || 0,
+            giaGoc: Number(body.giaGoc) || 0,
             note: String(body.note ?? "").trim(),
           },
         });
@@ -151,6 +158,7 @@ export async function POST(request: NextRequest) {
         const data: Record<string, unknown> = {};
         if (body.tenSP !== undefined) data.tenSP = String(body.tenSP).trim();
         if (body.gia !== undefined) data.gia = Number(body.gia) || 0;
+        if (body.giaGoc !== undefined) data.giaGoc = Number(body.giaGoc) || 0;
         if (body.note !== undefined) data.note = String(body.note).trim();
         if (body.maSP !== undefined) data.maSP = String(body.maSP).trim().toUpperCase();
         const p = await prisma3.odProduct.update({ where: { id }, data });
@@ -158,7 +166,7 @@ export async function POST(request: NextRequest) {
         if (body.syncOrders) {
           await prisma3.odOrder.updateMany({
             where: { maSP: p.maSP, trangThai: "Chưa đặt" },
-            data: { tenSP: p.tenSP, gia: p.gia },
+            data: { tenSP: p.tenSP, gia: p.gia, giaGoc: p.giaGoc },
           });
         }
         return json({ success: true, product: p });

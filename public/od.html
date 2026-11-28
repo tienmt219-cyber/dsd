@@ -107,17 +107,20 @@ function OrderForm({order,products,onSave,onClose,t}){
   </div>;
 }
 
-function ProductForm({product,onSave,onClose,t}){
-  const [d,setD]=useState(product?{maSP:product.maSP,tenSP:product.tenSP,gia:product.gia,note:product.note}:{maSP:"",tenSP:"",gia:"",note:""});
+function ProductForm({product,onSave,onClose,t,isAdmin}){
+  const [d,setD]=useState(product?{maSP:product.maSP,tenSP:product.tenSP,gia:product.gia,giaGoc:product.giaGoc,note:product.note}:{maSP:"",tenSP:"",gia:"",giaGoc:"",note:""});
   const [busy,setBusy]=useState(false);
   const inp={width:"100%",padding:"10px 12px",borderRadius:10,border:`1.5px solid ${t.bd}`,fontSize:14,background:t.inp,color:t.tx};
   const lb={fontSize:11,color:t.dm,fontWeight:600,marginBottom:4,display:"block"};
-  const save=async()=>{if(!d.maSP.trim())return alert("Thiếu mã SP!");if(busy)return;setBusy(true);await onSave({...d,gia:Number(d.gia)||0});setBusy(false);onClose();};
+  const save=async()=>{if(!d.maSP.trim())return alert("Thiếu mã SP!");if(busy)return;setBusy(true);await onSave({...d,gia:Number(d.gia)||0,giaGoc:Number(d.giaGoc)||0});setBusy(false);onClose();};
+  const lai=(Number(d.gia)||0)-(Number(d.giaGoc)||0)+600;
   return <div>
     <div style={{display:"flex",gap:8,marginBottom:10}}>
       <div style={{flex:1}}><label style={lb}>Mã SP *</label><input value={d.maSP} onChange={e=>setD({...d,maSP:e.target.value.toUpperCase()})} style={inp} autoFocus={!product}/></div>
-      <div style={{flex:1}}><label style={lb}>Giá (¥)</label><input type="number" value={d.gia} onChange={e=>setD({...d,gia:e.target.value})} style={inp}/></div>
+      <div style={{flex:1}}><label style={lb}>Giá bán (¥)</label><input type="number" value={d.gia} onChange={e=>setD({...d,gia:e.target.value})} style={inp}/></div>
+      {isAdmin&&<div style={{flex:1}}><label style={lb}>Giá gốc (¥)</label><input type="number" value={d.giaGoc} onChange={e=>setD({...d,giaGoc:e.target.value})} style={inp}/></div>}
     </div>
+    {isAdmin&&(Number(d.gia)>0||Number(d.giaGoc)>0)&&<div style={{background:lai>=0?"#D1FAE5":"#FEE2E2",borderRadius:8,padding:"6px 10px",marginBottom:10,fontSize:12,color:lai>=0?"#065F46":"#991B1B",fontWeight:600}}>📈 Lãi/SP: ¥{fmt(d.gia)} − ¥{fmt(d.giaGoc)} + 600 = <b>¥{fmt(lai)}</b></div>}
     <div style={{marginBottom:10}}><label style={lb}>Tên SP</label><input value={d.tenSP} onChange={e=>setD({...d,tenSP:e.target.value})} style={inp}/></div>
     <div style={{marginBottom:14}}><label style={lb}>Ghi chú</label><input value={d.note} onChange={e=>setD({...d,note:e.target.value})} style={inp}/></div>
     <button onClick={save} disabled={busy} style={{width:"100%",padding:12,borderRadius:12,border:"none",background:"linear-gradient(135deg,#7C3AED,#E8567F)",color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer",opacity:busy?.6:1}}>{product?"💾 Lưu":"＋ Thêm SP"}</button>
@@ -166,11 +169,13 @@ function Main(){
   },[orders]);
   const stats=useMemo(()=>{
     const dat=orders.filter(o=>o.trangThai==="Đã đặt");
+    const laiOf=x=>(x.gia-(x.giaGoc||0))*x.soLuong+600; // lãi mỗi đơn = (bán − gốc)×SL + 600
     const rev=dat.reduce((s,x)=>s+x.gia*x.soLuong,0);
     const thu=dat.filter(x=>x.paid).reduce((s,x)=>s+x.gia*x.soLuong,0);
+    const lai=dat.reduce((s,x)=>s+laiOf(x),0);
     const byM={};
-    dat.forEach(o=>{const m=(o.ngayTao||"").slice(0,7)||"?";byM[m]=byM[m]||{rev:0,thu:0,n:0};byM[m].rev+=o.gia*o.soLuong;if(o.paid)byM[m].thu+=o.gia*o.soLuong;byM[m].n++;});
-    return {rev,thu,cho:rev-thu,nDat:dat.length,nAll:orders.length,cust:new Set(orders.map(o=>o.tenKhach)).size,byM:Object.entries(byM).sort((a,b)=>b[0].localeCompare(a[0]))};
+    dat.forEach(o=>{const m=(o.ngayTao||"").slice(0,7)||"?";byM[m]=byM[m]||{rev:0,thu:0,lai:0,n:0};byM[m].rev+=o.gia*o.soLuong;byM[m].lai+=laiOf(o);if(o.paid)byM[m].thu+=o.gia*o.soLuong;byM[m].n++;});
+    return {rev,thu,lai,cho:rev-thu,nDat:dat.length,nAll:orders.length,cust:new Set(orders.map(o=>o.tenKhach)).size,byM:Object.entries(byM).sort((a,b)=>b[0].localeCompare(a[0]))};
   },[orders]);
   const filtered=useMemo(()=>{
     let L=orders;
@@ -236,13 +241,13 @@ function Main(){
       }}/>}
     </Modal>
     <Modal open={mProd} onClose={()=>setMProd(false)} title="🏷️ Thêm sản phẩm" t={t}>
-      {mProd&&<ProductForm t={t} onClose={()=>setMProd(false)} onSave={async d=>{
+      {mProd&&<ProductForm t={t} isAdmin={role==="admin"} onClose={()=>setMProd(false)} onSave={async d=>{
         const r=await POST({action:"addProduct",...d});
         if(r.error)msg("⚠️ "+r.error);else{msg("✅ Đã thêm SP");load(true);}
       }}/>}
     </Modal>
     <Modal open={!!mProdEdit} onClose={()=>setMProdEdit(null)} title="🏷️ Sửa sản phẩm" t={t}>
-      {mProdEdit&&<ProductForm product={mProdEdit} t={t} onClose={()=>setMProdEdit(null)} onSave={async d=>{
+      {mProdEdit&&<ProductForm product={mProdEdit} t={t} isAdmin={role==="admin"} onClose={()=>setMProdEdit(null)} onSave={async d=>{
         const r=await POST({action:"updateProduct",id:mProdEdit.id,...d,syncOrders:true});
         if(r.error)msg("⚠️ "+r.error);else{msg("💾 Đã lưu SP (đơn chưa đặt tự cập nhật giá)");load(true);}
       }}/>}
@@ -352,6 +357,7 @@ function Main(){
             <div style={{flex:1,minWidth:0}}>
               <b style={{fontSize:13,color:t.ac}}>{p.maSP}</b><span style={{fontSize:12,color:t.tx}}>{p.tenSP?` · ${p.tenSP}`:""}</span>
               {p.note&&<div style={{fontSize:10,color:t.dm}}>📝 {p.note}</div>}
+              {role==="admin"&&<div style={{fontSize:10,color:t.dm}}>gốc ¥{fmt(p.giaGoc)} · lãi <b style={{color:(p.gia-p.giaGoc+600)>=0?"#16A34A":"#DC2626"}}>¥{fmt(p.gia-p.giaGoc+600)}</b></div>}
             </div>
             <b style={{fontSize:13,color:"#D97706"}}>¥{fmt(p.gia)}</b>
             <button onClick={()=>setMProdEdit(p)} style={btn(t.bg,t.dm)}>✏️</button>
@@ -360,8 +366,8 @@ function Main(){
         </div>}
 
         {tab==="rev"&&role==="admin"&&<div>
-          <div style={{display:"grid",gridTemplateColumns:mob?"1fr 1fr":"repeat(4,1fr)",gap:8,marginBottom:14}}>
-            {[["💰 Doanh thu","¥"+fmt(stats.rev),"#D97706"],["✅ Đã thu","¥"+fmt(stats.thu),"#16A34A"],["⏳ Chờ thu","¥"+fmt(stats.cho),"#DC2626"],["📋 Đơn đã đặt",stats.nDat+"/"+stats.nAll,t.ac]].map(([l,v,c])=>
+          <div style={{display:"grid",gridTemplateColumns:mob?"1fr 1fr":"repeat(5,1fr)",gap:8,marginBottom:14}}>
+            {[["💰 Doanh thu","¥"+fmt(stats.rev),"#D97706"],["📈 Lãi","¥"+fmt(stats.lai),stats.lai>=0?"#16A34A":"#DC2626"],["✅ Đã thu","¥"+fmt(stats.thu),"#16A34A"],["⏳ Chờ thu","¥"+fmt(stats.cho),"#DC2626"],["📋 Đơn đã đặt",stats.nDat+"/"+stats.nAll,t.ac]].map(([l,v,c])=>
               <div key={l} style={{...card,marginBottom:0,textAlign:"center"}}>
                 <div style={{fontSize:10,color:t.dm,marginBottom:3}}>{l}</div>
                 <b style={{fontSize:16,color:c}}>{v}</b>
@@ -370,14 +376,15 @@ function Main(){
           <div style={{...card}}>
             <b style={{fontSize:12,color:t.tx,display:"block",marginBottom:8}}>📅 Theo tháng</b>
             {stats.byM.length===0&&<div style={{fontSize:11,color:t.dm}}>Chưa có dữ liệu</div>}
-            {stats.byM.map(([m,v])=><div key={m} style={{display:"flex",padding:"6px 0",borderBottom:`1px solid ${t.bd}`,fontSize:12,alignItems:"center"}}>
+            {stats.byM.map(([m,v])=><div key={m} style={{display:"flex",padding:"6px 0",borderBottom:`1px solid ${t.bd}`,fontSize:12,alignItems:"center",flexWrap:"wrap",gap:4}}>
               <b style={{flex:1,color:t.tx}}>{m}</b>
-              <span style={{color:t.dm,marginRight:12}}>{v.n} đơn</span>
-              <span style={{color:"#16A34A",marginRight:12}}>thu ¥{fmt(v.thu)}</span>
+              <span style={{color:t.dm,marginRight:8}}>{v.n} đơn</span>
+              <span style={{color:"#16A34A",marginRight:8}}>thu ¥{fmt(v.thu)}</span>
+              <span style={{color:v.lai>=0?"#16A34A":"#DC2626",marginRight:8}}>lãi ¥{fmt(v.lai)}</span>
               <b style={{color:"#D97706"}}>¥{fmt(v.rev)}</b>
             </div>)}
           </div>
-          <div style={{fontSize:10,color:t.dm,marginTop:8}}>* Doanh thu = tổng các đơn Đã đặt. Chỉ tài khoản admin thấy tab này.</div>
+          <div style={{fontSize:10,color:t.dm,marginTop:8}}>* Doanh thu = tổng đơn Đã đặt · Lãi mỗi đơn = (giá bán − giá gốc)×SL + 600 · Chỉ admin thấy tab này.</div>
         </div>}
 
       </div>
