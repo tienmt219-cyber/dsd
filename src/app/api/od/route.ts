@@ -1,18 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma3 } from "@/lib/prisma3";
 import { prisma } from "@/lib/prisma"; // dev.db web1 — đọc STK chung
+import { createHash } from "crypto";
 
-// ── auth: 2 cấp ─────────────────────────────────────────────
-// admin  = DT_API_SECRET (mật khẩu anh đang dùng, thấy Doanh thu)
-// staff  = OD_STAFF_SECRET (nhân viên, không thấy Doanh thu)
+// ── auth ────────────────────────────────────────────────────
+// admin = DT_API_SECRET (mật khẩu anh đang dùng, thấy Doanh thu + Nhân viên + Tiến độ)
+// staff = pass riêng từng nhân viên (bảng OdStaff trong dev3.db, lưu dạng hash)
+// Pass chung OD_STAFF_SECRET đã TẮT.
 const DT_API_SECRET = process.env.DT_API_SECRET ?? "mam2026secret";
-const OD_STAFF_SECRET = process.env.OD_STAFF_SECRET ?? "od2026";
+type Role = "admin" | "staff";
+type User = { role: Role; name: string };
 
-function getRole(request: NextRequest): "admin" | "staff" | null {
+const hashPass = (p: string) => createHash("sha256").update("od-staff:" + p).digest("hex");
+const nowJST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
+
+async function getUser(request: NextRequest): Promise<User | null> {
   const key = request.headers.get("x-api-key") || new URL(request.url).searchParams.get("key");
-  if (key === DT_API_SECRET) return "admin";
-  if (key === OD_STAFF_SECRET) return "staff";
-  return null;
+  if (!key) return null;
+  if (key === DT_API_SECRET) return { role: "admin", name: "Admin" };
+  const st = await prisma3.odStaff.findFirst({ where: { passHash: hashPass(key), active: true } });
+  return st ? { role: "staff", name: st.name } : null;
+}
+
+async function log(user: User, action: string, orderId = 0, detail = "") {
+  try {
+    await prisma3.odLog.create({ data: { at: nowJST(), staff: user.name, action, orderId, detail } });
+  } catch { /* log lỗi không chặn thao tác chính */ }
 }
 
 function json(data: unknown, status = 200) {
@@ -21,7 +34,8 @@ function json(data: unknown, status = 200) {
 
 const ST = ["Chưa đặt", "Đã đặt"];
 
-async function listAll(role: "admin" | "staff") {
+async function listAll(user: User) {
+  const role = user.role;
   let [orders, products] = await Promise.all([
     prisma3.odOrder.findMany({ orderBy: { id: "desc" } }),
     prisma3.odProduct.findMany({ orderBy: { maSP: "asc" } }),
@@ -37,22 +51,32 @@ async function listAll(role: "admin" | "staff") {
     const s = await prisma.dtSetting.findUnique({ where: { key: "bank_info" } });
     bank = s?.value ?? "";
   } catch { /* web1 db chưa có bảng thì bỏ qua */ }
-  return { success: true, _check: "od-v2", role, statuses: ST, orders, products, bank };
+  let staff: unknown[] = [];
+  let logs: unknown[] = [];
+  if (role === "admin") {
+    [staff, logs] = await Promise.all([
+      prisma3.odStaff.findMany({ orderBy: { id: "asc" }, select: { id: true, name: true, active: true, createdAt: true } }),
+      prisma3.odLog.findMany({ orderBy: { id: "desc" }, take: 3000 }),
+    ]);
+  }
+  return { success: true, _check: "od-v3", role, me: user.name, statuses: ST, orders, products, bank, staff, logs };
 }
 
 export async function GET(request: NextRequest) {
-  const role = getRole(request);
-  if (!role) return json({ error: "Unauthorized" }, 401);
   try {
-    return json(await listAll(role));
+    const user = await getUser(request);
+    if (!user) return json({ error: "Unauthorized" }, 401);
+    return json(await listAll(user));
   } catch (e) {
     return json({ error: String(e) }, 500);
   }
 }
 
 export async function POST(request: NextRequest) {
-  const role = getRole(request);
-  if (!role) return json({ error: "Unauthorized" }, 401);
+  let user: User | null;
+  try { user = await getUser(request); } catch (e) { return json({ error: String(e) }, 500); }
+  if (!user) return json({ error: "Unauthorized" }, 401);
+  const role = user.role;
   let body: Record<string, unknown>;
   try {
     body = await request.json();
@@ -60,7 +84,7 @@ export async function POST(request: NextRequest) {
     return json({ error: "Bad JSON" }, 400);
   }
   const action = String(body.action ?? "");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = nowJST().slice(0, 10); // ngày theo giờ Nhật
 
   try {
     switch (action) {
@@ -105,9 +129,12 @@ export async function POST(request: NextRequest) {
               paid: false,
               note,
               ngayTao: today,
+              createdBy: user.name,
+              datBy: trangThai === "Đã đặt" ? user.name : "",
             },
           });
           created.push(o);
+          await log(user, "Tạo đơn", o.id, `${maDon ? maDon + " · " : ""}${tenKhach} · ${o.maSP} ×${o.soLuong}`);
         }
         return json({ success: true, orders: created, noCatalog });
       }
@@ -133,17 +160,28 @@ export async function POST(request: NextRequest) {
         if (body.ngayTao !== undefined) data.ngayTao = String(body.ngayTao).trim();
         if (body.trangThai !== undefined && ST.includes(String(body.trangThai))) {
           data.trangThai = String(body.trangThai);
-          if (data.trangThai === "Chưa đặt") data.paid = false; // lùi về chưa đặt thì bỏ CK
+          if (data.trangThai === "Chưa đặt") { data.paid = false; data.datBy = ""; } // lùi về chưa đặt thì bỏ CK
         }
         if (body.paid !== undefined) data.paid = Boolean(body.paid);
+        const before = await prisma3.odOrder.findUnique({ where: { id } });
+        if (!before) return json({ error: "Đơn không tồn tại" });
+        if (data.trangThai === "Đã đặt" && before.trangThai !== "Đã đặt") data.datBy = user.name;
         await prisma3.odOrder.update({ where: { id }, data });
+        const ref = `${before.maDon ? before.maDon + " · " : ""}${before.tenKhach} · ${before.maSP}`;
+        if (data.trangThai !== undefined && data.trangThai !== before.trangThai) await log(user, String(data.trangThai) === "Đã đặt" ? "Đặt hàng" : "Về Chưa đặt", id, ref);
+        if (data.paid !== undefined && data.trangThai === undefined && data.paid !== before.paid) await log(user, data.paid ? "Đánh dấu CK" : "Bỏ CK", id, ref);
+        const edited = ["maDon", "tenKhach", "linkFb", "maSP", "soLuong", "ship", "note", "tenSP", "gia", "ngayTao"].filter((k) => body[k] !== undefined);
+        if (edited.length) await log(user, "Sửa đơn", id, `${ref} · ${edited.join(", ")}`);
         return json({ success: true });
       }
 
       case "delete": {
         const id = Number(body.id);
         if (!id) return json({ error: "Thiếu id" });
+        const o = await prisma3.odOrder.findUnique({ where: { id } });
+        if (!o) return json({ error: "Đơn không tồn tại" });
         await prisma3.odOrder.delete({ where: { id } });
+        await log(user, "Xoá đơn", id, `${o.maDon ? o.maDon + " · " : ""}${o.tenKhach} · ${o.maSP} ×${o.soLuong} · ¥${o.gia * o.soLuong + (o.ship || 0)} · ${o.trangThai} · tạo bởi ${o.createdBy || "?"}`);
         return json({ success: true });
       }
 
@@ -152,12 +190,14 @@ export async function POST(request: NextRequest) {
         const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter(Boolean);
         if (!ids.length) return json({ error: "Thiếu ids" });
         await prisma3.odOrder.updateMany({ where: { id: { in: ids } }, data: { paid: true } });
+        await log(user, "Đánh dấu CK", ids[0], `${ids.length} món · ${String(body.name ?? "")}`);
         return json({ success: true });
       }
       case "unCK": {
         const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter(Boolean);
         if (!ids.length) return json({ error: "Thiếu ids" });
         await prisma3.odOrder.updateMany({ where: { id: { in: ids } }, data: { paid: false } });
+        await log(user, "Bỏ CK", ids[0], `${ids.length} món · ${String(body.name ?? "")}`);
         return json({ success: true });
       }
 
@@ -203,6 +243,35 @@ export async function POST(request: NextRequest) {
         const id = Number(body.id);
         if (!id) return json({ error: "Thiếu id" });
         await prisma3.odProduct.delete({ where: { id } });
+        return json({ success: true });
+      }
+
+      // ══ NHÂN VIÊN (chỉ admin) ═════════════════════════════
+      case "addStaff":
+      case "updateStaff": {
+        if (role !== "admin") return json({ error: "Chỉ admin" }, 403);
+        const name = body.name !== undefined ? String(body.name).trim() : undefined;
+        const pass = body.pass !== undefined ? String(body.pass).trim() : undefined;
+        if (pass !== undefined) {
+          if (pass.length < 4) return json({ error: "Pass tối thiểu 4 ký tự" });
+          if (pass === DT_API_SECRET) return json({ error: "Không được trùng pass admin" });
+          const dup = await prisma3.odStaff.findFirst({ where: { passHash: hashPass(pass) } });
+          if (dup && dup.id !== Number(body.id)) return json({ error: "Pass này đã có người dùng" });
+        }
+        if (action === "addStaff") {
+          if (!name || !pass) return json({ error: "Thiếu tên hoặc pass" });
+          await prisma3.odStaff.create({ data: { name, passHash: hashPass(pass), active: true, createdAt: nowJST() } });
+          await log(user, "Thêm nhân viên", 0, name);
+        } else {
+          const id = Number(body.id);
+          if (!id) return json({ error: "Thiếu id" });
+          const data: Record<string, unknown> = {};
+          if (name) data.name = name;
+          if (pass) data.passHash = hashPass(pass);
+          if (body.active !== undefined) data.active = Boolean(body.active);
+          const st = await prisma3.odStaff.update({ where: { id }, data });
+          await log(user, pass ? "Đổi pass NV" : body.active !== undefined ? (data.active ? "Mở khoá NV" : "Khoá NV") : "Sửa NV", 0, st.name);
+        }
         return json({ success: true });
       }
 

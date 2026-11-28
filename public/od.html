@@ -29,6 +29,8 @@ const STC={"Chưa đặt":"#D97706","Đã đặt":"#16A34A"};
 const LT={bg:"#F8FAFC",sf:"#fff",tx:"#1E293B",dm:"#94A3B8",bd:"#EAEDF3",inp:"#F8FAFC",ac:"#7C3AED",ab:"#F3EEFF",pk:"#E8567F"};
 const DK={bg:"#0F172A",sf:"#1E293B",tx:"#F1F5F9",dm:"#64748B",bd:"#334155",inp:"#1E293B",ac:"#A78BFA",ab:"#1E1B4B",pk:"#F472B6"};
 const fmt=n=>Number(n||0).toLocaleString("vi-VN");
+const jstDate=(d=new Date())=>new Date(d.getTime()+9*3600e3).toISOString().slice(0,10);
+function periodStart(p){const t=jstDate();if(p==="day")return t;if(p==="month")return t.slice(0,8)+"01";if(p==="week"){const d=new Date(t+"T00:00:00Z");const wd=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-wd);return d.toISOString().slice(0,10);}return "";}
 
 async function GET(){const r=await fetch(`${API}?key=${encodeURIComponent(API_KEY)}`);if(r.status===401){localStorage.removeItem("od_api_key");API_KEY="";location.reload();return null;}return r.json();}
 async function POST(body){const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json","x-api-key":API_KEY},body:JSON.stringify(body)});if(r.status===401){localStorage.removeItem("od_api_key");API_KEY="";location.reload();return{error:"auth"};}return r.json();}
@@ -184,7 +186,8 @@ function Main(){
   const t=dark?DK:LT;
   const mob=typeof window!=="undefined"&&window.innerWidth<768;
   const [tab,setTab]=useState("orders");
-  const [role,setRole]=useState("staff");
+  const [role,setRole]=useState("staff");const [me,setMe]=useState("");const [staff,setStaff]=useState([]);const [logs,setLogs]=useState([]);
+  const [per,setPer]=useState("day");const [logWho,setLogWho]=useState("Tất cả");const [nsName,setNsName]=useState("");const [nsPass,setNsPass]=useState("");
   const [orders,setOrders]=useState([]);const [products,setProducts]=useState([]);const [bank,setBank]=useState("");
   const [lastSync,setLastSync]=useState("");
   const [toast,setToast]=useState("");const toastRef=useRef(null);
@@ -196,7 +199,7 @@ function Main(){
   const load=useCallback(async(quiet)=>{
     const d=await GET();if(!d)return;
     if(d.error){if(!quiet)msg("⚠️ "+d.error);return;}
-    setOrders(d.orders||[]);setProducts(d.products||[]);setBank(d.bank||"");setRole(d.role||"staff");
+    setOrders(d.orders||[]);setProducts(d.products||[]);setBank(d.bank||"");setRole(d.role||"staff");setMe(d.me||"");setStaff(d.staff||[]);setLogs(d.logs||[]);
     setLastSync(new Date().toLocaleTimeString("vi-VN"));
   },[]);
   useEffect(()=>{load();const iv=setInterval(()=>load(true),45000);return()=>clearInterval(iv);},[load]);
@@ -226,7 +229,7 @@ function Main(){
   const filtered=useMemo(()=>{
     let L=orders;
     if(filt!=="Tất cả")L=L.filter(o=>o.trangThai===filt);
-    if(search.trim()){const q=search.trim().toLowerCase();L=L.filter(o=>{const tot=o.gia*o.soLuong+(o.ship||0);return [o.tenKhach,o.linkFb,o.maSP,o.maDon,o.ngayTao,o.tenSP,o.soLuong,o.gia,fmt(o.gia),o.ship,fmt(o.ship),tot,fmt(tot),o.trangThai,o.trangThai==="Đã đặt"?(o.paid?"đã ck":"chờ ck"):"",o.note].join(" | ").toLowerCase().includes(q);});}
+    if(search.trim()){const q=search.trim().toLowerCase();L=L.filter(o=>{const tot=o.gia*o.soLuong+(o.ship||0);return [o.tenKhach,o.linkFb,o.maSP,o.maDon,o.ngayTao,o.tenSP,o.soLuong,o.gia,fmt(o.gia),o.ship,fmt(o.ship),tot,fmt(tot),o.trangThai,o.trangThai==="Đã đặt"?(o.paid?"đã ck":"chờ ck"):"",o.note,o.createdBy,o.datBy].join(" | ").toLowerCase().includes(q);});}
     return L;
   },[orders,filt,search]);
 
@@ -252,13 +255,13 @@ function Main(){
   const markCK=async g=>{
     const ids=g.items.map(x=>x.id);
     setOrders(prev=>prev.map(x=>ids.includes(x.id)?{...x,paid:true}:x));
-    const r=await POST({action:"markCK",ids});
+    const r=await POST({action:"markCK",ids,name:g.name});
     if(r.error){msg("⚠️ "+r.error);load(true);}else msg(`💰 ${g.name} đã CK ¥${fmt(g.total)}`);
   };
   const unCK=async g=>{
     const ids=g.items.map(x=>x.id);
     setOrders(prev=>prev.map(x=>ids.includes(x.id)?{...x,paid:false}:x));
-    const r=await POST({action:"unCK",ids});
+    const r=await POST({action:"unCK",ids,name:g.name});
     if(r.error){msg("⚠️ "+r.error);load(true);}else msg(`↩ Bỏ CK ${g.name}`);
   };
   const copyCK=g=>{
@@ -272,7 +275,7 @@ function Main(){
     {id:"orders",icon:"📋",l:"Đơn",n:orders.length},
     {id:"ck",icon:"💳",l:"Đòi tiền",n:ckList.length},
     {id:"catalog",icon:"🏷️",l:"SP",n:products.length},
-    ...(role==="admin"?[{id:"rev",icon:"📊",l:"Doanh thu"}]:[]),
+    ...(role==="admin"?[{id:"rev",icon:"📊",l:"Doanh thu"},{id:"team",icon:"👥",l:"Nhân viên",n:staff.filter(x=>x.active).length}]:[]),
   ];
 
   const card={background:t.sf,borderRadius:12,border:`1px solid ${t.bd}`,padding:12,marginBottom:8};
@@ -331,6 +334,7 @@ function Main(){
         <span style={{fontSize:11,color:t.dm}}>💳<b style={{color:"#D97706"}}>{ckList.length}</b></span>
         {role==="admin"&&<span style={{fontSize:11,color:t.dm}}>💰<b style={{color:"#16A34A"}}>¥{fmt(stats.rev)}</b></span>}
         <span style={{flex:1}}/>
+        {me&&<span style={{fontSize:11,color:t.dm}}>👤 <b style={{color:t.tx}}>{me}</b></span>}
         <span style={{width:6,height:6,borderRadius:"50%",background:"#16A34A",animation:"pulse 2s infinite"}}/><span style={{fontSize:10,color:t.dm}}>{lastSync}</span>
         {mob&&<button onClick={toggleDark} style={{border:"none",background:"transparent",fontSize:13,cursor:"pointer"}}>{dark?"☀️":"🌙"}</button>}
       </div>
@@ -346,9 +350,9 @@ function Main(){
           {filtered.length===0&&<div style={{textAlign:"center",color:t.dm,fontSize:13,padding:"40px 0"}}>Chưa có đơn nào — bấm ＋ để thêm!</div>}
           <datalist id="odMaList">{products.map(x=><option key={x.id} value={x.maSP}>{x.tenSP?`${x.tenSP} · ¥${fmt(x.gia)}`:""}</option>)}</datalist>
           {filtered.length>0&&<div style={{overflowX:"auto",background:t.sf,border:`1px solid ${t.bd}`,borderRadius:12}}>
-            <table className="od-tb" style={{borderCollapse:"collapse",width:"100%",minWidth:980,fontSize:12,color:t.tx}}>
+            <table className="od-tb" style={{borderCollapse:"collapse",width:"100%",minWidth:role==="admin"?1150:980,fontSize:12,color:t.tx}}>
               <thead><tr style={{background:t.bg}}>
-                {["Tên khách","Link FB","Mã SP","Mã đơn","Ngày","Tên SP","SL","Giá","Ship","Thành tiền","Trạng thái","CK","Ghi chú",""].map((h,i)=><th key={i} style={{padding:"8px 8px",textAlign:["SL","Giá","Ship","Thành tiền"].includes(h)?"right":"left",fontSize:10.5,fontWeight:700,color:t.dm,borderBottom:`1px solid ${t.bd}`,whiteSpace:"nowrap",position:"sticky",top:0,background:t.bg,...(i===0?{left:0,zIndex:2}:{})}}>{h}</th>)}
+                {["Tên khách","Link FB","Mã SP","Mã đơn","Ngày","Tên SP","SL","Giá","Ship","Thành tiền","Trạng thái","CK","Ghi chú",...(role==="admin"?["Người tạo","Người đặt"]:[]),""].map((h,i)=><th key={i} style={{padding:"8px 8px",textAlign:["SL","Giá","Ship","Thành tiền"].includes(h)?"right":"left",fontSize:10.5,fontWeight:700,color:t.dm,borderBottom:`1px solid ${t.bd}`,whiteSpace:"nowrap",position:"sticky",top:0,background:t.bg,...(i===0?{left:0,zIndex:2}:{})}}>{h}</th>)}
               </tr></thead>
               <tbody>{filtered.map(o=>{const td={padding:"6px 8px",borderBottom:`1px solid ${t.bd}`,verticalAlign:"middle"};const num={...td,textAlign:"right",whiteSpace:"nowrap"};const ec=(k,props={})=><EditCell t={t} value={o[k]} onSave={v=>saveField(o,k,v)} {...props}/>;const cut={overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"};
                 return <tr key={o.id}>
@@ -374,6 +378,8 @@ function Main(){
                   </select></td>
                   <td style={{...td,whiteSpace:"nowrap"}}>{o.trangThai==="Đã đặt"?<span onClick={()=>saveField(o,"paid",!o.paid)} title="Bấm để đổi" style={{cursor:"pointer",fontSize:10,background:o.paid?"#D1FAE5":"#FEF3C7",color:o.paid?"#065F46":"#92400E",padding:"2px 6px",borderRadius:8,fontWeight:700}}>{o.paid?"💰 Đã CK":"⏳ Chờ"}</span>:<span style={{color:t.dm}}>—</span>}</td>
                   <td style={{...td,maxWidth:180,color:t.dm,fontSize:11}} title={o.note}>{ec("note",{style:cut,placeholder:"+ ghi chú"})}</td>
+                  {role==="admin"&&<td style={{...td,whiteSpace:"nowrap",fontSize:11,fontWeight:600}}>{o.createdBy||<span style={{color:t.dm}}>—</span>}</td>}
+                  {role==="admin"&&<td style={{...td,whiteSpace:"nowrap",fontSize:11,fontWeight:600,color:"#16A34A"}}>{o.datBy||<span style={{color:t.dm}}>—</span>}</td>}
                   <td style={{...td,whiteSpace:"nowrap"}}>
                     <button onClick={()=>setMEdit(o)} style={{...btn(t.bg,t.dm),marginRight:4}}>✏️</button>
                     <button onClick={()=>delOrder(o)} style={btn("#FEE2E2","#DC2626")}>🗑</button>
@@ -453,6 +459,69 @@ function Main(){
           </div>
           <div style={{fontSize:10,color:t.dm,marginTop:8}}>* Doanh thu = tổng đơn Đã đặt (gồm ship) · Lãi = (giá bán − giá gốc)×SL + ship · Chỉ admin thấy tab này.</div>
         </div>}
+
+        {tab==="team"&&role==="admin"&&(()=>{
+          const from=periodStart(per);const inP=at=>!from||String(at||"").slice(0,10)>=from;
+          const names=[...staff.map(x=>x.name),"Admin"];
+          const rows=names.map(n=>{const L=logs.filter(l=>l.staff===n&&inP(l.at));const c=a=>L.filter(l=>l.action===a).length;
+            const mine=orders.filter(o=>o.createdBy===n&&inP(o.ngayTao));
+            const last=logs.find(l=>l.staff===n);
+            return {n,tao:c("Tạo đơn"),dat:c("Đặt hàng"),xoa:c("Xoá đơn"),sua:c("Sửa đơn"),val:mine.reduce((s,o)=>s+o.gia*o.soLuong+(o.ship||0),0),cho:orders.filter(o=>o.createdBy===n&&o.trangThai==="Chưa đặt").length,last:last?last.at:"",st:staff.find(x=>x.name===n)};});
+          const LG=logs.filter(l=>(logWho==="Tất cả"||l.staff===logWho)&&inP(l.at)).slice(0,200);
+          const AC={"Tạo đơn":"#2563EB","Đặt hàng":"#16A34A","Xoá đơn":"#DC2626","Sửa đơn":"#D97706","Đánh dấu CK":"#0D9488","Bỏ CK":"#9333EA","Về Chưa đặt":"#D97706"};
+          const th={padding:"7px 8px",fontSize:10.5,color:t.dm,fontWeight:700,textAlign:"right",borderBottom:`1px solid ${t.bd}`,whiteSpace:"nowrap"};const tdd={padding:"7px 8px",borderBottom:`1px solid ${t.bd}`,textAlign:"right",whiteSpace:"nowrap"};
+          const addStaff=async()=>{if(!nsName.trim()||!nsPass.trim())return msg("⚠️ Nhập tên + pass");const r=await POST({action:"addStaff",name:nsName,pass:nsPass});if(r.error)msg("⚠️ "+r.error);else{msg("✅ Đã thêm "+nsName);setNsName("");setNsPass("");load(true);}};
+          const updStaff=async(x,data,ok)=>{const r=await POST({action:"updateStaff",id:x.id,...data});if(r.error)msg("⚠️ "+r.error);else{msg(ok);load(true);}};
+          const inp={padding:"8px 10px",borderRadius:8,border:`1.5px solid ${t.bd}`,fontSize:13,background:t.inp,color:t.tx};
+          return <div>
+            <div style={{display:"flex",gap:6,marginBottom:10,alignItems:"center",flexWrap:"wrap"}}>
+              <b style={{fontSize:14,color:t.tx,marginRight:6}}>📈 Tiến độ</b>
+              {[["day","Hôm nay"],["week","Tuần"],["month","Tháng"],["all","Tất cả"]].map(([k,l])=><button key={k} onClick={()=>setPer(k)} style={{padding:"5px 11px",borderRadius:16,border:`1.5px solid ${per===k?t.ac:t.bd}`,background:per===k?t.ab:t.sf,color:per===k?t.ac:t.dm,fontSize:11,fontWeight:700,cursor:"pointer"}}>{l}</button>)}
+            </div>
+            <div style={{overflowX:"auto",background:t.sf,border:`1px solid ${t.bd}`,borderRadius:12,marginBottom:16}}>
+              <table style={{borderCollapse:"collapse",width:"100%",minWidth:640,fontSize:12,color:t.tx}}>
+                <thead><tr style={{background:t.bg}}><th style={{...th,textAlign:"left"}}>Nhân viên</th><th style={th}>Tạo đơn</th><th style={th}>Đặt hàng</th><th style={th}>Sửa</th><th style={th}>Xoá</th><th style={th}>Giá trị đơn tạo</th><th style={th}>Đang Chưa đặt</th><th style={th}>Thao tác cuối</th></tr></thead>
+                <tbody>{rows.map(r=><tr key={r.n} style={{opacity:r.st&&!r.st.active?.5:1}}>
+                  <td style={{...tdd,textAlign:"left",fontWeight:700}}>{r.n}{r.st&&!r.st.active&&<span style={{fontSize:10,color:"#DC2626"}}> (khoá)</span>}</td>
+                  <td style={{...tdd,fontWeight:800,color:"#2563EB"}}>{r.tao}</td><td style={{...tdd,fontWeight:800,color:"#16A34A"}}>{r.dat}</td><td style={tdd}>{r.sua}</td>
+                  <td style={{...tdd,color:r.xoa?"#DC2626":t.dm,fontWeight:r.xoa?800:400}}>{r.xoa}</td><td style={{...tdd,color:"#D97706",fontWeight:700}}>¥{fmt(r.val)}</td>
+                  <td style={tdd}>{r.cho}</td><td style={{...tdd,color:t.dm,fontSize:11}}>{r.last||"—"}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+
+            <div style={{display:"flex",gap:6,marginBottom:8,alignItems:"center",flexWrap:"wrap"}}>
+              <b style={{fontSize:14,color:t.tx,marginRight:6}}>🕘 Lịch sử thao tác</b>
+              {["Tất cả",...names].map(n=><button key={n} onClick={()=>setLogWho(n)} style={{padding:"4px 10px",borderRadius:16,border:`1.5px solid ${logWho===n?t.ac:t.bd}`,background:logWho===n?t.ab:t.sf,color:logWho===n?t.ac:t.dm,fontSize:11,fontWeight:700,cursor:"pointer"}}>{n}</button>)}
+            </div>
+            <div style={{background:t.sf,border:`1px solid ${t.bd}`,borderRadius:12,marginBottom:16,maxHeight:360,overflow:"auto"}}>
+              {LG.length===0&&<div style={{padding:16,textAlign:"center",color:t.dm,fontSize:12}}>Chưa có thao tác nào trong kỳ này</div>}
+              {LG.map(l=><div key={l.id} style={{display:"flex",gap:8,padding:"6px 10px",borderBottom:`1px solid ${t.bd}`,fontSize:12,alignItems:"center"}}>
+                <span style={{color:t.dm,fontSize:10.5,whiteSpace:"nowrap"}}>{l.at}</span>
+                <b style={{minWidth:46}}>{l.staff}</b>
+                <span style={{fontSize:10.5,fontWeight:700,color:AC[l.action]||t.dm,background:(AC[l.action]||"#94A3B8")+"18",padding:"1px 7px",borderRadius:8,whiteSpace:"nowrap"}}>{l.action}</span>
+                <span style={{color:t.tx,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",minWidth:0}} title={l.detail}>{l.detail}</span>
+              </div>)}
+            </div>
+
+            <b style={{fontSize:14,color:t.tx,display:"block",marginBottom:8}}>👥 Tài khoản nhân viên</b>
+            <div style={{background:t.sf,border:`1px solid ${t.bd}`,borderRadius:12,padding:12}}>
+              {staff.length===0&&<div style={{fontSize:12,color:"#D97706",marginBottom:8}}>⚠️ Chưa có nhân viên nào — nhân viên sẽ không đăng nhập được cho tới khi anh thêm.</div>}
+              {staff.map(x=><div key={x.id} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 0",borderBottom:`1px solid ${t.bd}`}}>
+                <Avatar name={x.name} size={28}/>
+                <b style={{flex:1,fontSize:13,color:t.tx}}>{x.name} {!x.active&&<span style={{fontSize:10,color:"#DC2626"}}>· đã khoá</span>}</b>
+                <button onClick={()=>{const p=prompt(`Pass mới cho ${x.name} (tối thiểu 4 ký tự):`);if(p)updStaff(x,{pass:p},"🔑 Đã đổi pass "+x.name);}} style={btn(t.bg,t.dm)}>🔑 Đổi pass</button>
+                <button onClick={()=>{if(confirm(`${x.active?"Khoá":"Mở khoá"} ${x.name}?`))updStaff(x,{active:!x.active},(x.active?"🔒 Đã khoá ":"🔓 Đã mở ")+x.name);}} style={btn(x.active?"#FEE2E2":"#D1FAE5",x.active?"#DC2626":"#065F46")}>{x.active?"🔒 Khoá":"🔓 Mở"}</button>
+              </div>)}
+              <div style={{display:"flex",gap:6,marginTop:10,flexWrap:"wrap"}}>
+                <input value={nsName} onChange={e=>setNsName(e.target.value)} placeholder="Tên NV (VD: Huế)" style={{...inp,flex:1,minWidth:110}}/>
+                <input value={nsPass} onChange={e=>setNsPass(e.target.value)} placeholder="Pass riêng" style={{...inp,flex:1,minWidth:110}}/>
+                <button onClick={addStaff} style={{padding:"8px 14px",borderRadius:8,border:"none",background:"linear-gradient(135deg,#7C3AED,#E8567F)",color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>＋ Thêm NV</button>
+              </div>
+              <div style={{fontSize:10.5,color:t.dm,marginTop:8}}>Pass được lưu mã hoá — quên thì bấm 🔑 đặt lại. Khoá = nhân viên không đăng nhập được, lịch sử vẫn giữ.</div>
+            </div>
+          </div>;
+        })()}
 
       </div>
     </div>

@@ -18,3 +18,10 @@ add_col() { # table column ddl
 }
 
 add_col OdOrder maDon "\"maDon\" TEXT NOT NULL DEFAULT ''"
+add_col OdOrder createdBy "\"createdBy\" TEXT NOT NULL DEFAULT ''"
+add_col OdOrder datBy "\"datBy\" TEXT NOT NULL DEFAULT ''"
+
+# bảng mới (chỉ tạo nếu chưa có)
+sqlite3 "$DB" 'CREATE TABLE IF NOT EXISTS "OdStaff" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "name" TEXT NOT NULL, "passHash" TEXT NOT NULL, "active" BOOLEAN NOT NULL DEFAULT true, "createdAt" TEXT NOT NULL DEFAULT '"''"');'
+sqlite3 "$DB" 'CREATE TABLE IF NOT EXISTS "OdLog" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "at" TEXT NOT NULL DEFAULT '"''"', "staff" TEXT NOT NULL DEFAULT '"''"', "action" TEXT NOT NULL DEFAULT '"''"', "orderId" INTEGER NOT NULL DEFAULT 0, "detail" TEXT NOT NULL DEFAULT '"''"');'
+echo "✓ OdStaff, OdLog sẵn sàng"

@@ -279,7 +279,26 @@ model OdOrder {
   paid      Boolean @default(false)
   note      String  @default("")
   ngayTao   String  @default("")
+  createdBy String  @default("")
+  datBy     String  @default("")
   updatedAt DateTime @updatedAt
+}
+
+model OdStaff {
+  id        Int     @id @default(autoincrement())
+  name      String
+  passHash  String
+  active    Boolean @default(true)
+  createdAt String  @default("")
+}
+
+model OdLog {
+  id      Int    @id @default(autoincrement())
+  at      String @default("")
+  staff   String @default("")
+  action  String @default("")
+  orderId Int    @default(0)
+  detail  String @default("")
 }
 
 model OdProduct {
