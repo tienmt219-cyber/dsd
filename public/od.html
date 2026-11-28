@@ -1,241 +1,398 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>📒 Sổ đơn OD</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📒</text></svg>">
-<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin></script>
-<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin></script>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"/>
+<title>📒 Sổ đơn OD · Dream Team</title>
+<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://unpkg.com/@babel/standalone@7.27.5/babel.min.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#F1F5F9}
-::-webkit-scrollbar{width:6px;height:6px}
-::-webkit-scrollbar-thumb{background:#CBD5E1;border-radius:3px}
-input,textarea,select,button{font-family:inherit}
-@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.od-row{animation:fadeIn .15s}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+input,select,textarea,button{font-family:inherit;outline:none}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+@keyframes slideUp{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}
 select.st-pill{appearance:none;-webkit-appearance:none;text-align:center}
+::-webkit-scrollbar{width:4px;height:4px}::-webkit-scrollbar-thumb{background:#CBD5E1;border-radius:4px}
 </style>
 </head>
 <body>
 <div id="root"></div>
 <script type="text/babel" data-presets="react">
-const {useState,useEffect,useCallback,useMemo,useRef}=React;
-
+const {useState,useEffect,useMemo,useRef,useCallback}=React;
 const API="/api/od";
 let API_KEY=localStorage.getItem("od_api_key")||"";
-const ST=["Mới","Đã đặt","Hàng về","Đã gửi"];
-const STC={"Mới":"#94A3B8","Đã đặt":"#D97706","Hàng về":"#0D9488","Đã gửi":"#16A34A"};
+const ST=["Chưa đặt","Đã đặt"];
+const STC={"Chưa đặt":"#D97706","Đã đặt":"#16A34A"};
+const LT={bg:"#F8FAFC",sf:"#fff",tx:"#1E293B",dm:"#94A3B8",bd:"#EAEDF3",inp:"#F8FAFC",ac:"#7C3AED",ab:"#F3EEFF",pk:"#E8567F"};
+const DK={bg:"#0F172A",sf:"#1E293B",tx:"#F1F5F9",dm:"#64748B",bd:"#334155",inp:"#1E293B",ac:"#A78BFA",ab:"#1E1B4B",pk:"#F472B6"};
+const fmt=n=>Number(n||0).toLocaleString("vi-VN");
 
-async function GET(){
-  const r=await fetch(API,{headers:{"x-api-key":API_KEY}});
-  const j=await r.json();
-  if(r.status===401){API_KEY="";localStorage.removeItem("od_api_key");throw new Error("AUTH");}
-  return j;
+async function GET(){const r=await fetch(`${API}?key=${encodeURIComponent(API_KEY)}`);if(r.status===401){localStorage.removeItem("od_api_key");API_KEY="";location.reload();return null;}return r.json();}
+async function POST(body){const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json","x-api-key":API_KEY},body:JSON.stringify(body)});if(r.status===401){localStorage.removeItem("od_api_key");API_KEY="";location.reload();return{error:"auth"};}return r.json();}
+function copyText(s){if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(s).catch(()=>{});}else{const ta=document.createElement("textarea");ta.value=s;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();}}
+
+function Avatar({name,size=32}){
+  const colors=["#7C3AED","#E8567F","#0D9488","#D97706","#2563EB","#DC2626","#16A34A","#9333EA"];
+  let h=0;for(const c of String(name||"?"))h=(h*31+c.charCodeAt(0))>>>0;
+  const init=String(name||"?").trim().split(/\s+/).slice(-2).map(w=>w[0]).join("").toUpperCase();
+  return <div style={{width:size,height:size,borderRadius:"50%",background:colors[h%colors.length],color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:size*0.36,fontWeight:700,flexShrink:0}}>{init}</div>;
 }
-async function POST(b){
-  const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json","x-api-key":API_KEY},body:JSON.stringify(b)});
-  const j=await r.json();
-  if(r.status===401){API_KEY="";localStorage.removeItem("od_api_key");throw new Error("Phiên hết hạn — reload trang");}
-  return j;
-}
 
-const AVT_COLORS=["#7C3AED","#E8567F","#D97706","#0D9488"];
-const hashStr=s=>{let h=0;for(let i=0;i<s.length;i++)h=((h<<5)-h)+s.charCodeAt(i);return Math.abs(h);};
-const getInitials=name=>{const p=String(name||"").trim().split(/\s+/);return p.length>=2?(p[0][0]+p[p.length-1][0]).toUpperCase():String(name||"X").slice(0,2).toUpperCase();};
-const Avatar=({name,size})=>{
-  const s=size||26;
-  return <div style={{width:s,height:s,borderRadius:"50%",background:AVT_COLORS[hashStr(String(name||""))%AVT_COLORS.length],display:"flex",alignItems:"center",justifyContent:"center",fontSize:s*0.38,fontWeight:700,color:"#fff",flexShrink:0}}>{getInitials(name)}</div>;
-};
-
-function Login({onLogin}){
-  const [pw,setPw]=useState("");
-  const [err,setErr]=useState("");
-  const go=async()=>{
-    if(!pw)return;
-    API_KEY=pw;
-    try{const d=await GET();if(d.success){localStorage.setItem("od_api_key",pw);onLogin();}else setErr("Sai mật khẩu");}
-    catch(e){setErr("Sai mật khẩu");API_KEY="";}
-  };
-  return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:"linear-gradient(135deg,#7C3AED,#4F46E5)"}}>
-    <div style={{background:"#fff",borderRadius:20,padding:32,width:"90%",maxWidth:360,textAlign:"center",boxShadow:"0 20px 60px rgba(0,0,0,.3)"}}>
-      <div style={{fontSize:40,marginBottom:8}}>📒</div>
-      <h1 style={{fontSize:20,fontWeight:800,marginBottom:4,color:"#1E293B"}}>Sổ đơn OD</h1>
-      <p style={{fontSize:12,color:"#64748B",marginBottom:20}}>Nội bộ shop Dream Team</p>
-      <input type="password" value={pw} onChange={e=>setPw(e.target.value)} onKeyDown={e=>e.key==="Enter"&&go()} placeholder="Mật khẩu" autoFocus style={{width:"100%",padding:"12px 16px",border:"1.5px solid #E2E8F0",borderRadius:12,fontSize:14,marginBottom:12,textAlign:"center"}}/>
-      {err&&<p style={{color:"#DC2626",fontSize:12,marginBottom:10}}>{err}</p>}
-      <button onClick={go} style={{width:"100%",padding:12,borderRadius:12,border:"none",background:"#7C3AED",color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer"}}>Đăng nhập</button>
+function Modal({open,onClose,title,children,t}){
+  if(!open)return null;
+  return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.5)",zIndex:100,display:"flex",alignItems:"flex-end",justifyContent:"center"}}>
+    <div onClick={e=>e.stopPropagation()} style={{background:t.sf,borderRadius:"16px 16px 0 0",width:"100%",maxWidth:560,maxHeight:"88vh",overflow:"auto",animation:"slideUp .2s",padding:16,paddingBottom:30}}>
+      <div style={{display:"flex",alignItems:"center",marginBottom:12}}><b style={{flex:1,fontSize:15,color:t.tx}}>{title}</b><button onClick={onClose} style={{border:"none",background:t.bg,color:t.dm,width:28,height:28,borderRadius:"50%",cursor:"pointer",fontSize:14}}>✕</button></div>
+      {children}
     </div>
+  </div>;
+}
+
+function Login({onOk}){
+  const [pw,setPw]=useState("");const [err,setErr]=useState("");const [busy,setBusy]=useState(false);
+  const go=async()=>{if(!pw||busy)return;setBusy(true);setErr("");
+    const r=await fetch(`${API}?key=${encodeURIComponent(pw)}`);
+    if(r.ok){API_KEY=pw;localStorage.setItem("od_api_key",pw);onOk();}
+    else{setErr("Sai mật khẩu!");setBusy(false);}
+  };
+  return <div style={{minHeight:"100vh",background:"linear-gradient(135deg,#7C3AED,#E8567F)",display:"flex",alignItems:"center",justifyContent:"center",padding:20}}>
+    <div style={{background:"#fff",borderRadius:20,padding:"34px 28px",width:"100%",maxWidth:360,textAlign:"center",boxShadow:"0 20px 60px rgba(0,0,0,.3)"}}>
+      <div style={{fontSize:42}}>📒</div>
+      <h2 style={{margin:"8px 0 2px",fontSize:20,color:"#1E293B"}}>Sổ đơn OD</h2>
+      <p style={{color:"#94A3B8",fontSize:12,marginBottom:20}}>Dream Team · nội bộ</p>
+      <input type="password" value={pw} onChange={e=>setPw(e.target.value)} onKeyDown={e=>e.key==="Enter"&&go()} placeholder="Mật khẩu" autoFocus style={{width:"100%",padding:"12px 14px",borderRadius:12,border:"1.5px solid #EAEDF3",fontSize:15,marginBottom:10,background:"#F8FAFC"}}/>
+      {err&&<div style={{color:"#DC2626",fontSize:12,marginBottom:8}}>{err}</div>}
+      <button onClick={go} disabled={busy} style={{width:"100%",padding:13,borderRadius:12,border:"none",background:"linear-gradient(135deg,#7C3AED,#E8567F)",color:"#fff",fontSize:15,fontWeight:700,cursor:"pointer",opacity:busy?.6:1}}>{busy?"Đang kiểm tra...":"Vào sổ đơn →"}</button>
+    </div>
+  </div>;
+}
+
+function OrderForm({order,products,onSave,onClose,t}){
+  const norm=s=>String(s||"").trim().toUpperCase();
+  const [d,setD]=useState(order?{tenKhach:order.tenKhach,linkFb:order.linkFb,maSP:order.maSP,soLuong:order.soLuong,note:order.note,trangThai:order.trangThai}:{tenKhach:"",linkFb:"",maSP:"",soLuong:1,note:"",trangThai:"Chưa đặt"});
+  const [busy,setBusy]=useState(false);
+  const p=useMemo(()=>products.find(x=>norm(x.maSP)===norm(d.maSP)),[d.maSP,products]);
+  const inp={width:"100%",padding:"10px 12px",borderRadius:10,border:`1.5px solid ${t.bd}`,fontSize:14,background:t.inp,color:t.tx};
+  const lb={fontSize:11,color:t.dm,fontWeight:600,marginBottom:4,display:"block"};
+  const save=async()=>{
+    if(!d.tenKhach.trim())return alert("Thiếu tên khách!");
+    if(!d.maSP.trim())return alert("Thiếu mã SP!");
+    if(busy)return;setBusy(true);
+    await onSave({...d,soLuong:Math.max(1,Number(d.soLuong)||1)});
+    setBusy(false);onClose();
+  };
+  return <div>
+    <div style={{marginBottom:10}}><label style={lb}>Tên khách *</label><input value={d.tenKhach} onChange={e=>setD({...d,tenKhach:e.target.value})} style={inp} autoFocus={!order}/></div>
+    <div style={{marginBottom:10}}><label style={lb}>Link FB</label>
+      <div style={{display:"flex",gap:6}}>
+        <input value={d.linkFb} onChange={e=>setD({...d,linkFb:e.target.value})} style={{...inp,flex:1}} placeholder="https://facebook.com/..."/>
+        <button onClick={async()=>{try{const s=await navigator.clipboard.readText();if(s&&s.includes("facebook"))setD({...d,linkFb:s.trim()});}catch{}}} style={{padding:"0 12px",borderRadius:10,border:`1.5px solid ${t.bd}`,background:t.sf,cursor:"pointer",fontSize:13}}>📋</button>
+      </div>
+    </div>
+    <div style={{display:"flex",gap:8,marginBottom:4}}>
+      <div style={{flex:2}}><label style={lb}>Mã SP *</label><input value={d.maSP} onChange={e=>setD({...d,maSP:e.target.value.toUpperCase()})} list="odMaList" style={inp} placeholder="VD: 8886"/>
+        <datalist id="odMaList">{products.map(x=><option key={x.id} value={x.maSP}>{x.tenSP?`${x.tenSP} · ¥${fmt(x.gia)}`:""}</option>)}</datalist>
+      </div>
+      <div style={{flex:1}}><label style={lb}>Số lượng</label><input type="number" min="1" value={d.soLuong} onChange={e=>setD({...d,soLuong:e.target.value})} style={inp}/></div>
+    </div>
+    {d.maSP&&p&&<div style={{background:"#D1FAE5",borderRadius:8,padding:"6px 10px",marginBottom:8,fontSize:12,color:"#065F46",fontWeight:600}}>✓ {p.tenSP||p.maSP} · ¥{fmt(p.gia)}{Number(d.soLuong)>1?` × ${d.soLuong} = ¥${fmt(p.gia*Number(d.soLuong))}`:""}</div>}
+    {d.maSP&&!p&&<div style={{background:"#FEF3C7",borderRadius:8,padding:"6px 10px",marginBottom:8,fontSize:11,color:"#92400E"}}>⚠️ Mã "{d.maSP}" chưa có trong Catalog — giá sẽ = 0. Thêm SP ở tab 🏷️ SP trước!</div>}
+    <div style={{marginBottom:10}}><label style={lb}>Ghi chú</label><input value={d.note} onChange={e=>setD({...d,note:e.target.value})} style={inp}/></div>
+    <div style={{marginBottom:14}}><label style={lb}>Trạng thái</label>
+      <div style={{display:"flex",gap:8}}>{ST.map(s=><button key={s} onClick={()=>setD({...d,trangThai:s})} style={{flex:1,padding:"9px 0",borderRadius:10,border:`1.5px solid ${d.trangThai===s?STC[s]:t.bd}`,background:d.trangThai===s?STC[s]+"18":t.sf,color:d.trangThai===s?STC[s]:t.dm,fontSize:13,fontWeight:700,cursor:"pointer"}}>{s}</button>)}</div>
+    </div>
+    <button onClick={save} disabled={busy} style={{width:"100%",padding:12,borderRadius:12,border:"none",background:"linear-gradient(135deg,#7C3AED,#E8567F)",color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer",opacity:busy?.6:1}}>{order?"💾 Lưu":"＋ Thêm đơn"}</button>
+  </div>;
+}
+
+function ProductForm({product,onSave,onClose,t}){
+  const [d,setD]=useState(product?{maSP:product.maSP,tenSP:product.tenSP,gia:product.gia,note:product.note}:{maSP:"",tenSP:"",gia:"",note:""});
+  const [busy,setBusy]=useState(false);
+  const inp={width:"100%",padding:"10px 12px",borderRadius:10,border:`1.5px solid ${t.bd}`,fontSize:14,background:t.inp,color:t.tx};
+  const lb={fontSize:11,color:t.dm,fontWeight:600,marginBottom:4,display:"block"};
+  const save=async()=>{if(!d.maSP.trim())return alert("Thiếu mã SP!");if(busy)return;setBusy(true);await onSave({...d,gia:Number(d.gia)||0});setBusy(false);onClose();};
+  return <div>
+    <div style={{display:"flex",gap:8,marginBottom:10}}>
+      <div style={{flex:1}}><label style={lb}>Mã SP *</label><input value={d.maSP} onChange={e=>setD({...d,maSP:e.target.value.toUpperCase()})} style={inp} autoFocus={!product}/></div>
+      <div style={{flex:1}}><label style={lb}>Giá (¥)</label><input type="number" value={d.gia} onChange={e=>setD({...d,gia:e.target.value})} style={inp}/></div>
+    </div>
+    <div style={{marginBottom:10}}><label style={lb}>Tên SP</label><input value={d.tenSP} onChange={e=>setD({...d,tenSP:e.target.value})} style={inp}/></div>
+    <div style={{marginBottom:14}}><label style={lb}>Ghi chú</label><input value={d.note} onChange={e=>setD({...d,note:e.target.value})} style={inp}/></div>
+    <button onClick={save} disabled={busy} style={{width:"100%",padding:12,borderRadius:12,border:"none",background:"linear-gradient(135deg,#7C3AED,#E8567F)",color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer",opacity:busy?.6:1}}>{product?"💾 Lưu":"＋ Thêm SP"}</button>
   </div>;
 }
 
 function App(){
   const [auth,setAuth]=useState(!!API_KEY);
-  const [orders,setOrders]=useState([]);
-  const [loading,setLoading]=useState(true);
-  const [toast,setToast]=useState("");
-  const [mForm,setMForm]=useState(null); // null | {} (thêm) | order (sửa)
-  const [search,setSearch]=useState("");
-  const [stFilter,setStFilter]=useState("all");  // all | 1 trạng thái
-  const [payFilter,setPayFilter]=useState("all"); // all | paid | unpaid
-  const toastT=useRef(null);
-
-  const msg=useCallback(s=>{setToast(s);clearTimeout(toastT.current);toastT.current=setTimeout(()=>setToast(""),2500);},[]);
-
-  const load=useCallback(async(silent)=>{
-    if(!silent)setLoading(true);
-    try{const d=await GET();if(d.success)setOrders(d.orders||[]);}
-    catch(e){if(e.message==="AUTH"){setAuth(false);}else if(!silent)msg("❌ "+e.message);}
-    if(!silent)setLoading(false);
-  },[msg]);
-
-  useEffect(()=>{if(auth)load();},[auth,load]);
-  useEffect(()=>{if(!auth)return;const iv=setInterval(()=>load(true),45000);return()=>clearInterval(iv);},[auth,load]);
-
-  // đếm theo trạng thái
-  const counts=useMemo(()=>{
-    const m={all:orders.length};ST.forEach(s=>m[s]=0);
-    orders.forEach(o=>{m[o.trangThai]=(m[o.trangThai]||0)+1;});
-    return m;
-  },[orders]);
-
-  const filtered=useMemo(()=>{
-    let list=[...orders].sort((a,b)=>b.id-a.id); // mới nhất lên đầu
-    const q=search.trim().toLowerCase();
-    if(q)list=list.filter(o=>o.tenKhach.toLowerCase().includes(q)||o.matHang.toLowerCase().includes(q)||(o.note||"").toLowerCase().includes(q));
-    if(stFilter!=="all")list=list.filter(o=>o.trangThai===stFilter);
-    if(payFilter==="paid")list=list.filter(o=>o.paid);
-    if(payFilter==="unpaid")list=list.filter(o=>!o.paid);
-    return list;
-  },[orders,search,stFilter,payFilter]);
-
-  // ── đổi trạng thái: select pill như web2 ──
-  const setStatus=async(o,newSt)=>{
-    if(newSt===o.trangThai)return;
-    setOrders(prev=>prev.map(x=>x.id===o.id?{...x,trangThai:newSt}:x));
-    const r=await POST({action:"update",id:o.id,trangThai:newSt});
-    if(r.error){msg("❌ "+r.error);load(true);}else msg(`→ ${newSt}`);
-  };
-
-  const togglePaid=async(o)=>{
-    setOrders(prev=>prev.map(x=>x.id===o.id?{...x,paid:!x.paid}:x));
-    const r=await POST({action:"togglePaid",id:o.id});
-    if(r.error){msg("❌ "+r.error);load(true);}
-    else msg(r.paid?"💰 Đã thanh toán":"⏳ Chưa thanh toán");
-  };
-
-  const del=async(o)=>{
-    if(!confirm(`Xoá đơn của ${o.tenKhach}?\n${o.matHang}`))return;
-    setOrders(prev=>prev.filter(x=>x.id!==o.id));
-    const r=await POST({action:"delete",id:o.id});
-    if(r.error){msg("❌ "+r.error);load(true);}else msg("🗑 Đã xoá");
-  };
-
-  const unpaidCount=orders.filter(o=>!o.paid).length;
-
-  if(!auth)return <Login onLogin={()=>{setAuth(true);}}/>;
-
-  return <div style={{minHeight:"100vh",maxWidth:720,margin:"0 auto",padding:"0 0 80px"}}>
-    {/* header */}
-    <div style={{background:"#fff",borderBottom:"1px solid #E2E8F0",padding:"10px 14px",position:"sticky",top:0,zIndex:50}}>
-      <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
-        <span style={{fontSize:17,fontWeight:800,color:"#1E293B"}}>📒 Sổ đơn OD</span>
-        <span style={{fontSize:11,color:"#64748B"}}>{orders.length} đơn · {unpaidCount} chưa TT</span>
-        <div style={{flex:1}}/>
-        <button onClick={()=>load()} style={{padding:"6px 10px",borderRadius:10,border:"1px solid #E2E8F0",background:"#fff",fontSize:12,cursor:"pointer"}}>🔄</button>
-        <button onClick={()=>setMForm({})} style={{padding:"6px 14px",borderRadius:10,border:"none",background:"#7C3AED",color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>＋ Thêm đơn</button>
-      </div>
-      {/* lọc trạng thái */}
-      <div style={{display:"flex",gap:4,overflowX:"auto",paddingBottom:2,marginBottom:6}}>
-        <button onClick={()=>setStFilter("all")} style={{padding:"4px 10px",borderRadius:14,border:"none",fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap",background:stFilter==="all"?"#1E293B":"#E2E8F0",color:stFilter==="all"?"#fff":"#475569"}}>Tất cả ({counts.all})</button>
-        {ST.map(s=><button key={s} onClick={()=>setStFilter(stFilter===s?"all":s)} style={{padding:"4px 10px",borderRadius:14,border:"none",fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap",background:stFilter===s?STC[s]:STC[s]+"20",color:stFilter===s?"#fff":STC[s]}}>{s} ({counts[s]||0})</button>)}
-      </div>
-      <div style={{display:"flex",gap:6}}>
-        <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Tìm khách / mặt hàng" style={{flex:1,padding:"7px 12px",border:"1px solid #E2E8F0",borderRadius:10,fontSize:12}}/>
-        <select value={payFilter} onChange={e=>setPayFilter(e.target.value)} style={{padding:"7px 10px",border:"1px solid #E2E8F0",borderRadius:10,fontSize:12,background:"#fff",cursor:"pointer"}}>
-          <option value="all">💳 Tất cả</option>
-          <option value="unpaid">⏳ Chưa TT</option>
-          <option value="paid">💰 Đã TT</option>
-        </select>
-      </div>
-    </div>
-
-    {/* danh sách đơn */}
-    {loading?<div style={{padding:60,textAlign:"center",color:"#64748B"}}>Đang tải...</div>
-    :<div style={{padding:10,display:"flex",flexDirection:"column",gap:8}}>
-      {filtered.length===0&&<div style={{padding:40,textAlign:"center",color:"#94A3B8",fontSize:13,background:"#fff",borderRadius:14,border:"1px dashed #CBD5E1"}}>
-        {orders.length===0?"Chưa có đơn nào — bấm ＋ Thêm đơn":"Không có đơn khớp bộ lọc"}
-      </div>}
-      {filtered.map(o=>{
-        const fbUrl=o.linkFb&&(o.linkFb.startsWith("http")?o.linkFb:"https://"+o.linkFb);
-        return <div key={o.id} className="od-row" style={{background:"#fff",borderRadius:14,border:"1px solid #E2E8F0",padding:"10px 12px",boxShadow:"0 1px 3px rgba(0,0,0,.05)"}}>
-          <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
-            <Avatar name={o.tenKhach}/>
-            <div style={{flex:1,minWidth:0}}>
-              <div style={{display:"flex",alignItems:"center",gap:6}}>
-                <span style={{fontSize:14,fontWeight:700,color:"#1E293B",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{o.tenKhach}</span>
-                {fbUrl&&<a href={fbUrl} target="_blank" rel="noreferrer" title={o.linkFb} style={{fontSize:13,textDecoration:"none",flexShrink:0}}>🔗</a>}
-              </div>
-              <span style={{fontSize:10,color:"#94A3B8"}}>{o.ngayTao}</span>
-            </div>
-            {/* ★ thanh trạng thái: ấn vào bung ra các trạng thái (như web 1/2) */}
-            <select className="st-pill" value={o.trangThai} onChange={e=>setStatus(o,e.target.value)}
-              style={{padding:"5px 8px",borderRadius:8,border:`1.5px solid ${STC[o.trangThai]}40`,background:STC[o.trangThai]+"15",color:STC[o.trangThai],fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>
-              {ST.map(s=><option key={s} value={s}>{s}</option>)}
-            </select>
-          </div>
-          {o.matHang&&<div style={{fontSize:12.5,color:"#475569",marginBottom:6,whiteSpace:"pre-wrap",wordBreak:"break-word",paddingLeft:34}}>{o.matHang}</div>}
-          {o.note&&<div style={{fontSize:11,color:"#94A3B8",fontStyle:"italic",marginBottom:6,paddingLeft:34}}>📝 {o.note}</div>}
-          <div style={{display:"flex",alignItems:"center",gap:6,paddingLeft:34}}>
-            <button onClick={()=>togglePaid(o)} style={{padding:"4px 12px",borderRadius:8,border:"none",fontSize:11,fontWeight:700,cursor:"pointer",background:o.paid?"#DCFCE7":"#FEF3C7",color:o.paid?"#15803D":"#B45309"}}>{o.paid?"💰 Đã TT":"⏳ Chưa TT"}</button>
-            <div style={{flex:1}}/>
-            <button onClick={()=>setMForm(o)} style={{border:"none",background:"none",cursor:"pointer",fontSize:13,padding:4}} title="Sửa">✏️</button>
-            <button onClick={()=>del(o)} style={{border:"none",background:"none",cursor:"pointer",fontSize:13,padding:4}} title="Xoá">🗑</button>
-          </div>
-        </div>;
-      })}
-    </div>}
-
-    {/* form modal */}
-    {mForm&&<FormModal order={mForm.id?mForm:null} onClose={()=>setMForm(null)} onSaved={(m)=>{setMForm(null);load(true);msg(m);}}/>}
-
-    {/* toast */}
-    {toast&&<div style={{position:"fixed",bottom:20,left:"50%",transform:"translateX(-50%)",background:"#1E293B",color:"#fff",padding:"10px 20px",borderRadius:12,fontSize:13,fontWeight:600,zIndex:200,boxShadow:"0 8px 24px rgba(0,0,0,.3)",whiteSpace:"nowrap"}}>{toast}</div>}
-  </div>;
+  if(!auth)return <Login onOk={()=>setAuth(true)}/>;
+  return <Main/>;
 }
 
-function FormModal({order,onClose,onSaved}){
-  const [f,setF]=useState(order?{tenKhach:order.tenKhach,linkFb:order.linkFb,matHang:order.matHang,note:order.note||"",trangThai:order.trangThai,paid:order.paid}:{tenKhach:"",linkFb:"",matHang:"",note:"",trangThai:"Mới",paid:false});
-  const [busy,setBusy]=useState(false);
-  const inp={width:"100%",padding:"10px 12px",border:"1.5px solid #E2E8F0",borderRadius:10,fontSize:13,marginBottom:10};
-  const save=async()=>{
-    if(!f.tenKhach.trim())return alert("Thiếu tên khách");
-    setBusy(true);
-    const r=order?await POST({action:"update",id:order.id,...f}):await POST({action:"add",...f});
-    setBusy(false);
-    if(r.error)alert("❌ "+r.error);
-    else onSaved(order?"✅ Đã sửa đơn":"✅ Đã thêm đơn");
+function Main(){
+  const [dark,setDark]=useState(()=>{try{return localStorage.getItem("od_dark")==="1"}catch(e){return false}});
+  const t=dark?DK:LT;
+  const mob=typeof window!=="undefined"&&window.innerWidth<768;
+  const [tab,setTab]=useState("orders");
+  const [role,setRole]=useState("staff");
+  const [orders,setOrders]=useState([]);const [products,setProducts]=useState([]);const [bank,setBank]=useState("");
+  const [lastSync,setLastSync]=useState("");
+  const [toast,setToast]=useState("");const toastRef=useRef(null);
+  const msg=s=>{setToast(s);clearTimeout(toastRef.current);toastRef.current=setTimeout(()=>setToast(""),2500);};
+  const [search,setSearch]=useState("");const [filt,setFilt]=useState("Tất cả");
+  const [mAdd,setMAdd]=useState(false);const [mEdit,setMEdit]=useState(null);
+  const [mProd,setMProd]=useState(false);const [mProdEdit,setMProdEdit]=useState(null);
+
+  const load=useCallback(async(quiet)=>{
+    const d=await GET();if(!d)return;
+    if(d.error){if(!quiet)msg("⚠️ "+d.error);return;}
+    setOrders(d.orders||[]);setProducts(d.products||[]);setBank(d.bank||"");setRole(d.role||"staff");
+    setLastSync(new Date().toLocaleTimeString("vi-VN"));
+  },[]);
+  useEffect(()=>{load();const iv=setInterval(()=>load(true),45000);return()=>clearInterval(iv);},[load]);
+  const toggleDark=()=>{const v=!dark;setDark(v);try{localStorage.setItem("od_dark",v?"1":"0")}catch(e){}};
+
+  // ── derived ──
+  const ckList=useMemo(()=>{ // khách chờ CK: đã đặt & chưa paid
+    const m={};
+    orders.filter(o=>o.trangThai==="Đã đặt"&&!o.paid).forEach(o=>{(m[o.tenKhach]=m[o.tenKhach]||[]).push(o);});
+    return Object.entries(m).map(([name,items])=>({name,items,total:items.reduce((s,x)=>s+x.gia*x.soLuong,0)}));
+  },[orders]);
+  const paidList=useMemo(()=>{
+    const m={};
+    orders.filter(o=>o.trangThai==="Đã đặt"&&o.paid).forEach(o=>{(m[o.tenKhach]=m[o.tenKhach]||[]).push(o);});
+    return Object.entries(m).map(([name,items])=>({name,items,total:items.reduce((s,x)=>s+x.gia*x.soLuong,0)}));
+  },[orders]);
+  const stats=useMemo(()=>{
+    const dat=orders.filter(o=>o.trangThai==="Đã đặt");
+    const rev=dat.reduce((s,x)=>s+x.gia*x.soLuong,0);
+    const thu=dat.filter(x=>x.paid).reduce((s,x)=>s+x.gia*x.soLuong,0);
+    const byM={};
+    dat.forEach(o=>{const m=(o.ngayTao||"").slice(0,7)||"?";byM[m]=byM[m]||{rev:0,thu:0,n:0};byM[m].rev+=o.gia*o.soLuong;if(o.paid)byM[m].thu+=o.gia*o.soLuong;byM[m].n++;});
+    return {rev,thu,cho:rev-thu,nDat:dat.length,nAll:orders.length,cust:new Set(orders.map(o=>o.tenKhach)).size,byM:Object.entries(byM).sort((a,b)=>b[0].localeCompare(a[0]))};
+  },[orders]);
+  const filtered=useMemo(()=>{
+    let L=orders;
+    if(filt!=="Tất cả")L=L.filter(o=>o.trangThai===filt);
+    if(search.trim()){const q=search.trim().toLowerCase();L=L.filter(o=>(o.tenKhach+" "+o.maSP+" "+o.tenSP+" "+o.note).toLowerCase().includes(q));}
+    return L;
+  },[orders,filt,search]);
+
+  // ── actions ──
+  const setStatus=async(o,st)=>{
+    setOrders(prev=>prev.map(x=>x.id===o.id?{...x,trangThai:st,paid:st==="Chưa đặt"?false:x.paid}:x));
+    const r=await POST({action:"update",id:o.id,trangThai:st});
+    if(r.error){msg("⚠️ "+r.error);load(true);}
+    else msg(st==="Đã đặt"?"✅ Đã đặt → vào tab 💳 Đòi tiền":"→ Chưa đặt");
   };
-  return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.5)",zIndex:100,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
-    <div onClick={e=>e.stopPropagation()} style={{background:"#fff",borderRadius:18,padding:20,width:"100%",maxWidth:420,maxHeight:"90vh",overflowY:"auto"}}>
-      <h3 style={{fontSize:16,fontWeight:800,marginBottom:14,color:"#1E293B"}}>{order?"✏️ Sửa đơn":"＋ Thêm đơn"}</h3>
-      <input value={f.tenKhach} onChange={e=>setF({...f,tenKhach:e.target.value})} placeholder="Tên khách *" autoFocus style={inp}/>
-      <input value={f.linkFb} onChange={e=>setF({...f,linkFb:e.target.value})} placeholder="Link Facebook" style={inp}/>
-      <textarea value={f.matHang} onChange={e=>setF({...f,matHang:e.target.value})} placeholder="Mặt hàng đặt (mỗi món 1 dòng)" rows={3} style={{...inp,resize:"vertical"}}/>
-      <input value={f.note} onChange={e=>setF({...f,note:e.target.value})} placeholder="Ghi chú" style={inp}/>
-      <div style={{display:"flex",gap:8,marginBottom:14}}>
-        <select value={f.trangThai} onChange={e=>setF({...f,trangThai:e.target.value})} style={{...inp,marginBottom:0,flex:1}}>
-          {ST.map(s=><option key={s} value={s}>{s}</option>)}
-        </select>
-        <button onClick={()=>setF({...f,paid:!f.paid})} style={{padding:"10px 14px",borderRadius:10,border:"none",fontSize:12,fontWeight:700,cursor:"pointer",background:f.paid?"#DCFCE7":"#FEF3C7",color:f.paid?"#15803D":"#B45309",whiteSpace:"nowrap"}}>{f.paid?"💰 Đã TT":"⏳ Chưa TT"}</button>
+  const delOrder=async o=>{
+    if(!confirm(`Xoá đơn của ${o.tenKhach} (${o.maSP})?`))return;
+    setOrders(prev=>prev.filter(x=>x.id!==o.id));
+    const r=await POST({action:"delete",id:o.id});
+    if(r.error){msg("⚠️ "+r.error);load(true);}else msg("🗑 Đã xoá");
+  };
+  const markCK=async g=>{
+    const ids=g.items.map(x=>x.id);
+    setOrders(prev=>prev.map(x=>ids.includes(x.id)?{...x,paid:true}:x));
+    const r=await POST({action:"markCK",ids});
+    if(r.error){msg("⚠️ "+r.error);load(true);}else msg(`💰 ${g.name} đã CK ¥${fmt(g.total)}`);
+  };
+  const unCK=async g=>{
+    const ids=g.items.map(x=>x.id);
+    setOrders(prev=>prev.map(x=>ids.includes(x.id)?{...x,paid:false}:x));
+    const r=await POST({action:"unCK",ids});
+    if(r.error){msg("⚠️ "+r.error);load(true);}else msg(`↩ Bỏ CK ${g.name}`);
+  };
+  const copyCK=g=>{
+    const lines=g.items.map(x=>`• ${x.tenSP||x.maSP}${x.soLuong>1?` ×${x.soLuong}`:""}: ¥${fmt(x.gia*x.soLuong)}`).join("\n");
+    copyText(`Đơn của c đã đặt rồi ạ 🛒\n\n${lines}\n\n💰 Tổng CK: ¥${fmt(g.total)}\n\n━━━━━━━━━━━━\n${bank||"(chưa có STK — vào web 1 cài)"}\n━━━━━━━━━━━━`);
+    msg("📋 Đã copy tin nhắn CK "+g.name);
+  };
+
+  const NAV=[
+    {id:"orders",icon:"📋",l:"Đơn",n:orders.length},
+    {id:"ck",icon:"💳",l:"Đòi tiền",n:ckList.length},
+    {id:"catalog",icon:"🏷️",l:"SP",n:products.length},
+    ...(role==="admin"?[{id:"rev",icon:"📊",l:"Doanh thu"}]:[]),
+  ];
+
+  const card={background:t.sf,borderRadius:12,border:`1px solid ${t.bd}`,padding:12,marginBottom:8};
+  const btn=(bg,fg)=>({padding:"6px 10px",borderRadius:8,border:"none",background:bg,color:fg,fontSize:11,fontWeight:700,cursor:"pointer"});
+
+  return <div style={{display:"flex",minHeight:"100vh",background:t.bg}}>
+    {toast&&<div style={{position:"fixed",top:12,left:"50%",transform:"translateX(-50%)",background:"#1E293B",color:"#fff",padding:"8px 16px",borderRadius:20,fontSize:12,fontWeight:600,zIndex:200,whiteSpace:"nowrap",boxShadow:"0 4px 14px rgba(0,0,0,.3)"}}>{toast}</div>}
+
+    <Modal open={mAdd} onClose={()=>setMAdd(false)} title="✏️ Thêm đơn" t={t}>
+      {mAdd&&<OrderForm products={products} t={t} onClose={()=>setMAdd(false)} onSave={async d=>{
+        const r=await POST({action:"add",...d});
+        if(r.error)msg("⚠️ "+r.error);else{msg(r.noCatalog?"✅ Đã thêm (⚠️ mã chưa có catalog)":"✅ Đã thêm đơn");load(true);}
+      }}/>}
+    </Modal>
+    <Modal open={!!mEdit} onClose={()=>setMEdit(null)} title="✏️ Sửa đơn" t={t}>
+      {mEdit&&<OrderForm order={mEdit} products={products} t={t} onClose={()=>setMEdit(null)} onSave={async d=>{
+        const r=await POST({action:"update",id:mEdit.id,...d});
+        if(r.error)msg("⚠️ "+r.error);else{msg("💾 Đã lưu");load(true);}
+      }}/>}
+    </Modal>
+    <Modal open={mProd} onClose={()=>setMProd(false)} title="🏷️ Thêm sản phẩm" t={t}>
+      {mProd&&<ProductForm t={t} onClose={()=>setMProd(false)} onSave={async d=>{
+        const r=await POST({action:"addProduct",...d});
+        if(r.error)msg("⚠️ "+r.error);else{msg("✅ Đã thêm SP");load(true);}
+      }}/>}
+    </Modal>
+    <Modal open={!!mProdEdit} onClose={()=>setMProdEdit(null)} title="🏷️ Sửa sản phẩm" t={t}>
+      {mProdEdit&&<ProductForm product={mProdEdit} t={t} onClose={()=>setMProdEdit(null)} onSave={async d=>{
+        const r=await POST({action:"updateProduct",id:mProdEdit.id,...d,syncOrders:true});
+        if(r.error)msg("⚠️ "+r.error);else{msg("💾 Đã lưu SP (đơn chưa đặt tự cập nhật giá)");load(true);}
+      }}/>}
+    </Modal>
+
+    {!mob&&<div style={{width:170,background:t.sf,borderRight:`1px solid ${t.bd}`,display:"flex",flexDirection:"column",flexShrink:0,height:"100vh",position:"sticky",top:0}}>
+      <div style={{padding:12,display:"flex",alignItems:"center",gap:6,borderBottom:`1px solid ${t.bd}`}}><span style={{fontSize:18}}>📒</span><span style={{fontWeight:800,fontSize:13,color:t.tx}}>Sổ đơn OD</span></div>
+      <div style={{flex:1,padding:"6px 4px"}}>
+        {NAV.map(n=><div key={n.id} onClick={()=>{setTab(n.id);setSearch("");setFilt("Tất cả");}} style={{display:"flex",alignItems:"center",gap:6,padding:"7px 8px",borderRadius:8,cursor:"pointer",marginBottom:1,background:tab===n.id?t.ab:"transparent",color:tab===n.id?t.ac:t.dm,fontWeight:tab===n.id?600:400,fontSize:12}}>
+          <span style={{fontSize:14}}>{n.icon}</span><span style={{flex:1}}>{n.l}</span>
+          {n.n>0&&<span style={{fontSize:9,background:tab===n.id?t.ac:t.bd,color:tab===n.id?"#fff":t.dm,padding:"1px 5px",borderRadius:8,fontWeight:600}}>{n.n}</span>}
+        </div>)}
       </div>
-      <div style={{display:"flex",gap:8}}>
-        <button onClick={onClose} style={{flex:1,padding:12,borderRadius:10,border:"1px solid #E2E8F0",background:"#fff",fontSize:13,cursor:"pointer"}}>Huỷ</button>
-        <button onClick={save} disabled={busy} style={{flex:2,padding:12,borderRadius:10,border:"none",background:"#7C3AED",color:"#fff",fontSize:13,fontWeight:700,cursor:busy?"wait":"pointer",opacity:busy?.6:1}}>{busy?"Đang lưu...":"💾 Lưu"}</button>
+      <div style={{padding:8,borderTop:`1px solid ${t.bd}`}}>
+        <button onClick={()=>setMAdd(true)} style={{width:"100%",padding:7,borderRadius:8,border:"none",background:"linear-gradient(135deg,#7C3AED,#E8567F)",color:"#fff",fontSize:11,fontWeight:600,cursor:"pointer",marginBottom:4}}>+ Đơn mới</button>
+        <div style={{display:"flex",gap:4}}>
+          <button onClick={toggleDark} style={{flex:1,padding:5,borderRadius:6,border:"none",background:t.bg,color:t.dm,fontSize:11,cursor:"pointer"}}>{dark?"☀️":"🌙"}</button>
+          <button onClick={()=>{load();msg("🔄 Đang tải...");}} style={{flex:1,padding:5,borderRadius:6,border:"none",background:t.bg,color:t.dm,fontSize:11,cursor:"pointer"}}>🔄</button>
+          <button onClick={()=>{if(confirm("Đăng xuất?")){localStorage.removeItem("od_api_key");location.reload();}}} style={{flex:1,padding:5,borderRadius:6,border:"none",background:t.bg,color:t.dm,fontSize:11,cursor:"pointer"}}>🚪</button>
+        </div>
+      </div>
+    </div>}
+
+    <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",paddingBottom:mob?76:0}}>
+      <div style={{padding:"8px 14px",borderBottom:`1px solid ${t.bd}`,background:t.sf,display:"flex",alignItems:"center",gap:8,position:"sticky",top:0,zIndex:10,flexWrap:"wrap"}}>
+        {mob&&<span style={{fontSize:14}}>📒</span>}
+        <span style={{fontSize:11,color:t.dm}}>📋<b style={{color:t.ac}}>{orders.length}</b></span>
+        <span style={{fontSize:11,color:t.dm}}>💳<b style={{color:"#D97706"}}>{ckList.length}</b></span>
+        {role==="admin"&&<span style={{fontSize:11,color:t.dm}}>💰<b style={{color:"#16A34A"}}>¥{fmt(stats.rev)}</b></span>}
+        <span style={{flex:1}}/>
+        <span style={{width:6,height:6,borderRadius:"50%",background:"#16A34A",animation:"pulse 2s infinite"}}/><span style={{fontSize:10,color:t.dm}}>{lastSync}</span>
+        {mob&&<button onClick={toggleDark} style={{border:"none",background:"transparent",fontSize:13,cursor:"pointer"}}>{dark?"☀️":"🌙"}</button>}
+      </div>
+
+      <div style={{padding:mob?10:"16px 18px",flex:1,overflow:"auto"}}>
+
+        {tab==="orders"&&<div>
+          <div style={{display:"flex",gap:6,marginBottom:10,flexWrap:"wrap",alignItems:"center"}}>
+            {["Tất cả",...ST].map(s=>{const n=s==="Tất cả"?orders.length:orders.filter(o=>o.trangThai===s).length;const on=filt===s;const c=STC[s]||t.ac;
+              return <button key={s} onClick={()=>setFilt(s)} style={{padding:"5px 11px",borderRadius:16,border:`1.5px solid ${on?c:t.bd}`,background:on?c+"18":t.sf,color:on?c:t.dm,fontSize:11,fontWeight:700,cursor:"pointer"}}>{s} ({n})</button>;})}
+            <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Tìm khách / mã SP..." style={{flex:1,minWidth:150,padding:"7px 12px",borderRadius:16,border:`1.5px solid ${t.bd}`,fontSize:12,background:t.sf,color:t.tx}}/>
+          </div>
+          {filtered.length===0&&<div style={{textAlign:"center",color:t.dm,fontSize:13,padding:"40px 0"}}>Chưa có đơn nào — bấm ＋ để thêm!</div>}
+          {filtered.map(o=><div key={o.id} style={card}>
+            <div style={{display:"flex",alignItems:"center",gap:8}}>
+              <Avatar name={o.tenKhach}/>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{display:"flex",alignItems:"center",gap:5}}>
+                  <b style={{fontSize:13,color:t.tx,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{o.tenKhach}</b>
+                  {o.linkFb&&<a href={o.linkFb} target="_blank" rel="noreferrer" style={{fontSize:12,textDecoration:"none"}}>🔗</a>}
+                </div>
+                <div style={{fontSize:10,color:t.dm}}>{o.ngayTao}</div>
+              </div>
+              <select className="st-pill" value={o.trangThai} onChange={e=>setStatus(o,e.target.value)} style={{padding:"5px 8px",borderRadius:8,border:`1.5px solid ${STC[o.trangThai]}40`,background:STC[o.trangThai]+"15",color:STC[o.trangThai],fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>
+                {ST.map(s=><option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
+            <div style={{paddingLeft:40,marginTop:5,fontSize:12.5,color:t.tx}}>
+              <b style={{color:t.ac}}>{o.maSP}</b>{o.tenSP?` · ${o.tenSP}`:""}{o.soLuong>1?` ×${o.soLuong}`:""} <b style={{color:"#D97706"}}>¥{fmt(o.gia*o.soLuong)}</b>
+              {o.trangThai==="Đã đặt"&&(o.paid?<span style={{marginLeft:6,fontSize:10,background:"#D1FAE5",color:"#065F46",padding:"1px 6px",borderRadius:8,fontWeight:700}}>💰 Đã CK</span>:<span style={{marginLeft:6,fontSize:10,background:"#FEF3C7",color:"#92400E",padding:"1px 6px",borderRadius:8,fontWeight:700}}>⏳ Chờ CK</span>)}
+            </div>
+            {o.note&&<div style={{paddingLeft:40,marginTop:2,fontSize:11,color:t.dm}}>📝 {o.note}</div>}
+            <div style={{paddingLeft:40,marginTop:6,display:"flex",gap:6}}>
+              <button onClick={()=>setMEdit(o)} style={btn(t.bg,t.dm)}>✏️ Sửa</button>
+              <button onClick={()=>delOrder(o)} style={btn("#FEE2E2","#DC2626")}>🗑</button>
+            </div>
+          </div>)}
+        </div>}
+
+        {tab==="ck"&&<div>
+          <div style={{fontSize:13,fontWeight:800,color:t.tx,marginBottom:8}}>⏳ Chờ CK ({ckList.length} khách · ¥{fmt(ckList.reduce((s,g)=>s+g.total,0))})</div>
+          {ckList.length===0&&<div style={{textAlign:"center",color:t.dm,fontSize:12,padding:"20px 0"}}>Không có ai chờ CK — đơn "Đã đặt" sẽ tự hiện ở đây</div>}
+          {ckList.map(g=><div key={g.name} style={card}>
+            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
+              <Avatar name={g.name}/>
+              <div style={{flex:1}}><b style={{fontSize:13,color:t.tx}}>{g.name}</b><div style={{fontSize:10,color:t.dm}}>{g.items.length} món</div></div>
+              <b style={{fontSize:14,color:"#D97706"}}>¥{fmt(g.total)}</b>
+            </div>
+            <div style={{paddingLeft:40,fontSize:11.5,color:t.tx,marginBottom:8}}>
+              {g.items.map(x=><div key={x.id}>• {x.tenSP||x.maSP}{x.soLuong>1?` ×${x.soLuong}`:""} — ¥{fmt(x.gia*x.soLuong)}</div>)}
+            </div>
+            <div style={{paddingLeft:40,display:"flex",gap:6}}>
+              <button onClick={()=>copyCK(g)} style={btn(t.ab,t.ac)}>📋 Copy tin CK</button>
+              <button onClick={()=>markCK(g)} style={btn("#D1FAE5","#065F46")}>💰 Đã CK</button>
+            </div>
+          </div>)}
+          {paidList.length>0&&<div style={{marginTop:18}}>
+            <div style={{fontSize:13,fontWeight:800,color:"#16A34A",marginBottom:8}}>✅ Đã CK ({paidList.length} khách · ¥{fmt(paidList.reduce((s,g)=>s+g.total,0))})</div>
+            {paidList.map(g=><div key={g.name} style={{...card,opacity:.75}}>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <Avatar name={g.name} size={26}/>
+                <div style={{flex:1,fontSize:12,color:t.tx}}><b>{g.name}</b> · {g.items.length} món</div>
+                <b style={{fontSize:12,color:"#16A34A"}}>¥{fmt(g.total)}</b>
+                <button onClick={()=>unCK(g)} style={btn(t.bg,t.dm)}>↩ Bỏ CK</button>
+              </div>
+            </div>)}
+          </div>}
+        </div>}
+
+        {tab==="catalog"&&<div>
+          <div style={{display:"flex",alignItems:"center",marginBottom:10}}>
+            <b style={{flex:1,fontSize:13,color:t.tx}}>🏷️ Catalog ({products.length} SP)</b>
+            <button onClick={()=>setMProd(true)} style={btn("linear-gradient(135deg,#7C3AED,#E8567F)","#fff")}>＋ Thêm SP</button>
+          </div>
+          {products.length===0&&<div style={{textAlign:"center",color:t.dm,fontSize:12,padding:"30px 0"}}>Chưa có SP — thêm SP để lúc nhập đơn gõ mã là tự ra giá!</div>}
+          {products.map(p=><div key={p.id} style={{...card,display:"flex",alignItems:"center",gap:10}}>
+            <div style={{flex:1,minWidth:0}}>
+              <b style={{fontSize:13,color:t.ac}}>{p.maSP}</b><span style={{fontSize:12,color:t.tx}}>{p.tenSP?` · ${p.tenSP}`:""}</span>
+              {p.note&&<div style={{fontSize:10,color:t.dm}}>📝 {p.note}</div>}
+            </div>
+            <b style={{fontSize:13,color:"#D97706"}}>¥{fmt(p.gia)}</b>
+            <button onClick={()=>setMProdEdit(p)} style={btn(t.bg,t.dm)}>✏️</button>
+            <button onClick={async()=>{if(!confirm(`Xoá SP ${p.maSP}?`))return;const r=await POST({action:"deleteProduct",id:p.id});if(r.error)msg("⚠️ "+r.error);else{msg("🗑 Đã xoá SP");load(true);}}} style={btn("#FEE2E2","#DC2626")}>🗑</button>
+          </div>)}
+        </div>}
+
+        {tab==="rev"&&role==="admin"&&<div>
+          <div style={{display:"grid",gridTemplateColumns:mob?"1fr 1fr":"repeat(4,1fr)",gap:8,marginBottom:14}}>
+            {[["💰 Doanh thu","¥"+fmt(stats.rev),"#D97706"],["✅ Đã thu","¥"+fmt(stats.thu),"#16A34A"],["⏳ Chờ thu","¥"+fmt(stats.cho),"#DC2626"],["📋 Đơn đã đặt",stats.nDat+"/"+stats.nAll,t.ac]].map(([l,v,c])=>
+              <div key={l} style={{...card,marginBottom:0,textAlign:"center"}}>
+                <div style={{fontSize:10,color:t.dm,marginBottom:3}}>{l}</div>
+                <b style={{fontSize:16,color:c}}>{v}</b>
+              </div>)}
+          </div>
+          <div style={{...card}}>
+            <b style={{fontSize:12,color:t.tx,display:"block",marginBottom:8}}>📅 Theo tháng</b>
+            {stats.byM.length===0&&<div style={{fontSize:11,color:t.dm}}>Chưa có dữ liệu</div>}
+            {stats.byM.map(([m,v])=><div key={m} style={{display:"flex",padding:"6px 0",borderBottom:`1px solid ${t.bd}`,fontSize:12,alignItems:"center"}}>
+              <b style={{flex:1,color:t.tx}}>{m}</b>
+              <span style={{color:t.dm,marginRight:12}}>{v.n} đơn</span>
+              <span style={{color:"#16A34A",marginRight:12}}>thu ¥{fmt(v.thu)}</span>
+              <b style={{color:"#D97706"}}>¥{fmt(v.rev)}</b>
+            </div>)}
+          </div>
+          <div style={{fontSize:10,color:t.dm,marginTop:8}}>* Doanh thu = tổng các đơn Đã đặt. Chỉ tài khoản admin thấy tab này.</div>
+        </div>}
+
       </div>
     </div>
+
+    {mob&&<div style={{position:"fixed",bottom:0,left:0,right:0,background:t.sf,borderTop:`1px solid ${t.bd}`,display:"flex",zIndex:50,paddingBottom:"env(safe-area-inset-bottom)"}}>
+      {NAV.map(n=><div key={n.id} onClick={()=>{setTab(n.id);setSearch("");setFilt("Tất cả");}} style={{flex:1,textAlign:"center",padding:"8px 0 6px",cursor:"pointer",color:tab===n.id?t.ac:t.dm,position:"relative"}}>
+        <div style={{fontSize:18}}>{n.icon}</div>
+        <div style={{fontSize:9,fontWeight:tab===n.id?700:500}}>{n.l}</div>
+        {n.n>0&&<span style={{position:"absolute",top:3,left:"50%",marginLeft:6,fontSize:8,background:"#DC2626",color:"#fff",padding:"0 4px",borderRadius:6,fontWeight:700}}>{n.n}</span>}
+      </div>)}
+      <div onClick={()=>setMAdd(true)} style={{flex:1,textAlign:"center",padding:"8px 0 6px",cursor:"pointer"}}>
+        <div style={{width:34,height:34,margin:"0 auto",borderRadius:"50%",background:"linear-gradient(135deg,#7C3AED,#E8567F)",color:"#fff",fontSize:20,lineHeight:"33px",fontWeight:700}}>＋</div>
+      </div>
+    </div>}
   </div>;
 }
 

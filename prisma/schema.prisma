@@ -268,13 +268,23 @@ model OdOrder {
   id        Int     @id @default(autoincrement())
   tenKhach  String
   linkFb    String  @default("")
-  matHang   String  @default("")
-  trangThai String  @default("Mới")
+  maSP      String  @default("")
+  tenSP     String  @default("")
+  gia       Float   @default(0)
+  soLuong   Int     @default(1)
+  trangThai String  @default("Chưa đặt")
   paid      Boolean @default(false)
   note      String  @default("")
-  sortKey   Float   @default(0)
   ngayTao   String  @default("")
   updatedAt DateTime @updatedAt
+}
+
+model OdProduct {
+  id    Int    @id @default(autoincrement())
+  maSP  String @unique
+  tenSP String @default("")
+  gia   Float  @default(0)
+  note  String @default("")
 }
 
 model StaffOrder {
