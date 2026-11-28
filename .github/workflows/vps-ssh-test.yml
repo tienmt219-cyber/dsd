@@ -1,0 +1,35 @@
+name: VPS SSH test (read-only)
+
+on:
+  push:
+    branches: [claude/beautiful-franklin-e0ttji]
+    paths: [.github/workflows/vps-ssh-test.yml]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check secret exists
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then echo "::error::Secret VPS_SSH_KEY chưa được thêm vào repo"; exit 1; fi
+          echo "OK: secret VPS_SSH_KEY có tồn tại"
+
+      - name: SSH read-only check
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 root@45.77.28.47 'bash -s' <<'REMOTE'
+          echo "== whoami: $(whoami) @ $(hostname)"
+          cd /root/dsd 2>/dev/null && echo "== branch: $(git branch --show-current)" && echo "== last commit: $(git log --oneline -1)"
+          echo "== DB files:"; ls -la /root/dsd/*.db 2>/dev/null
+          echo "== pm2:"; (pm2 jlist 2>/dev/null | python3 -c 'import json,sys;[print(p["name"],p["pm2_env"]["status"],p["pm2_env"].get("pm_cwd")) for p in json.load(sys.stdin)]') || echo "pm2 not found"
+          echo "== disk:"; df -h / | tail -1
+          echo "== backups:"; ls /root/dsd-backups 2>/dev/null | tail -3 || echo "none"
+          REMOTE
