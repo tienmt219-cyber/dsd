@@ -7,8 +7,6 @@ export function middleware(request: NextRequest) {
   if (pathname.startsWith("/api/auth") || pathname.startsWith("/api/dreamteam") || pathname.startsWith("/api/od") || pathname.startsWith("/api/staff-orders") || pathname === "/dreamteam.html" || pathname === "/dreamteam" || pathname === "/dreamteam2.html" || pathname === "/dreamteam2" || pathname === "/od.html" || pathname === "/od" || pathname === "/order") {
     return NextResponse.next();
   }
-    return NextResponse.next();
-  }
 
   if (!token && pathname !== "/login") {
     return NextResponse.redirect(new URL("/login", request.url));
