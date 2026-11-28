@@ -81,6 +81,7 @@ export async function POST(request: NextRequest) {
         if (!items.length) return json({ error: "Thiếu mã SP" });
         const ship = Math.max(0, Number(body.ship ?? 600) || 0);
         const linkFb = String(body.linkFb ?? "").trim();
+        const maDon = String(body.maDon ?? "").trim();
         const note = String(body.note ?? "").trim();
         const trangThai = ST.includes(String(body.trangThai)) ? String(body.trangThai) : "Chưa đặt";
         const created = [];
@@ -93,6 +94,7 @@ export async function POST(request: NextRequest) {
             data: {
               tenKhach,
               linkFb,
+              maDon,
               maSP: it.maSP,
               tenSP: p?.tenSP ?? "",
               gia: p?.gia ?? 0,
@@ -125,6 +127,7 @@ export async function POST(request: NextRequest) {
           const p = await prisma3.odProduct.findFirst({ where: { maSP } });
           if (p) { data.tenSP = p.tenSP; data.gia = p.gia; data.giaGoc = p.giaGoc; }
         }
+        if (body.maDon !== undefined) data.maDon = String(body.maDon).trim();
         if (body.tenSP !== undefined) data.tenSP = String(body.tenSP).trim();
         if (body.gia !== undefined) data.gia = Math.max(0, Number(body.gia) || 0);
         if (body.ngayTao !== undefined) data.ngayTao = String(body.ngayTao).trim();

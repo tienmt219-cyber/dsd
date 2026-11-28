@@ -266,6 +266,7 @@ model DtSetting {
 // ── Web OD: sổ đơn nội bộ đơn giản (dev3.db) ──
 model OdOrder {
   id        Int     @id @default(autoincrement())
+  maDon     String  @default("")
   tenKhach  String
   linkFb    String  @default("")
   maSP      String  @default("")

@@ -63,6 +63,10 @@ jobs:
             echo "Chỉ đổi file tĩnh → không build, không restart. Xong."
             exit 0
           fi
+          if [ -x scripts/migrate-dev3.sh ]; then
+            echo "== Migration dev3.db (chỉ thêm cột)"
+            scripts/migrate-dev3.sh /root/dsd/dev3.db || { echo "❌ Migration lỗi → quay về $OLD, không restart"; git reset --hard "$OLD"; exit 1; }
+          fi
           if echo "$CHANGED" | grep -qE '^package(-lock)?\.json$'; then npm install --production=false; fi
           if echo "$CHANGED" | grep -qE '^prisma/schema\.prisma$'; then npx prisma generate; fi
           if npm run build; then
