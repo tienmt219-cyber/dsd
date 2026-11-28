@@ -125,6 +125,9 @@ export async function POST(request: NextRequest) {
           const p = await prisma3.odProduct.findFirst({ where: { maSP } });
           if (p) { data.tenSP = p.tenSP; data.gia = p.gia; data.giaGoc = p.giaGoc; }
         }
+        if (body.tenSP !== undefined) data.tenSP = String(body.tenSP).trim();
+        if (body.gia !== undefined) data.gia = Math.max(0, Number(body.gia) || 0);
+        if (body.ngayTao !== undefined) data.ngayTao = String(body.ngayTao).trim();
         if (body.trangThai !== undefined && ST.includes(String(body.trangThai))) {
           data.trangThai = String(body.trangThai);
           if (data.trangThai === "Chưa đặt") data.paid = false; // lùi về chưa đặt thì bỏ CK
