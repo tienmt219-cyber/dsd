@@ -13,14 +13,14 @@ jobs:
     steps:
       - name: Check secret exists
         env:
-          KEY: ${{ secrets.VPS_SSH_KEY }}
+          KEY: ${{ secrets.SSH }}
         run: |
-          if [ -z "$KEY" ]; then echo "::error::Secret VPS_SSH_KEY chưa được thêm vào repo"; exit 1; fi
-          echo "OK: secret VPS_SSH_KEY có tồn tại"
+          if [ -z "$KEY" ]; then echo "::error::Secret SSH chưa được thêm vào repo"; exit 1; fi
+          echo "OK: secret SSH có tồn tại"
 
       - name: SSH read-only check
         env:
-          KEY: ${{ secrets.VPS_SSH_KEY }}
+          KEY: ${{ secrets.SSH }}
         run: |
           mkdir -p ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
