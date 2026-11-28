@@ -66,28 +66,48 @@ export async function POST(request: NextRequest) {
     switch (action) {
       // ══ ĐƠN ══════════════════════════════════════════════
       case "add": {
+        // giỏ hàng: items[] nhiều SP cho 1 khách · ship tính 1 lần/giỏ (gắn món đầu)
         const tenKhach = String(body.tenKhach ?? "").trim();
-        const maSP = String(body.maSP ?? "").trim().toUpperCase();
         if (!tenKhach) return json({ error: "Thiếu tên khách" });
-        if (!maSP) return json({ error: "Thiếu mã SP" });
-        const p = await prisma3.odProduct.findFirst({ where: { maSP } });
-        const soLuong = Math.max(1, Number(body.soLuong) || 1);
-        const o = await prisma3.odOrder.create({
-          data: {
-            tenKhach,
-            linkFb: String(body.linkFb ?? "").trim(),
-            maSP,
-            tenSP: p?.tenSP ?? "",
-            gia: p?.gia ?? 0,
-            giaGoc: p?.giaGoc ?? 0,
-            soLuong,
-            trangThai: ST.includes(String(body.trangThai)) ? String(body.trangThai) : "Chưa đặt",
-            paid: false,
-            note: String(body.note ?? "").trim(),
-            ngayTao: today,
-          },
-        });
-        return json({ success: true, order: o, noCatalog: !p });
+        const rawItems = Array.isArray(body.items) && body.items.length
+          ? (body.items as Record<string, unknown>[])
+          : [{ maSP: body.maSP, soLuong: body.soLuong }];
+        const items = rawItems
+          .map((it) => ({
+            maSP: String(it?.maSP ?? "").trim().toUpperCase(),
+            soLuong: Math.max(1, Number(it?.soLuong) || 1),
+          }))
+          .filter((it) => it.maSP);
+        if (!items.length) return json({ error: "Thiếu mã SP" });
+        const ship = Math.max(0, Number(body.ship ?? 600) || 0);
+        const linkFb = String(body.linkFb ?? "").trim();
+        const note = String(body.note ?? "").trim();
+        const trangThai = ST.includes(String(body.trangThai)) ? String(body.trangThai) : "Chưa đặt";
+        const created = [];
+        let noCatalog = false;
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i];
+          const p = await prisma3.odProduct.findFirst({ where: { maSP: it.maSP } });
+          if (!p) noCatalog = true;
+          const o = await prisma3.odOrder.create({
+            data: {
+              tenKhach,
+              linkFb,
+              maSP: it.maSP,
+              tenSP: p?.tenSP ?? "",
+              gia: p?.gia ?? 0,
+              giaGoc: p?.giaGoc ?? 0,
+              ship: i === 0 ? ship : 0,
+              soLuong: it.soLuong,
+              trangThai,
+              paid: false,
+              note,
+              ngayTao: today,
+            },
+          });
+          created.push(o);
+        }
+        return json({ success: true, orders: created, noCatalog });
       }
 
       case "update": {
@@ -98,6 +118,7 @@ export async function POST(request: NextRequest) {
         if (body.linkFb !== undefined) data.linkFb = String(body.linkFb).trim();
         if (body.note !== undefined) data.note = String(body.note).trim();
         if (body.soLuong !== undefined) data.soLuong = Math.max(1, Number(body.soLuong) || 1);
+        if (body.ship !== undefined) data.ship = Math.max(0, Number(body.ship) || 0);
         if (body.maSP !== undefined) {
           const maSP = String(body.maSP).trim().toUpperCase();
           data.maSP = maSP;

@@ -272,6 +272,7 @@ model OdOrder {
   tenSP     String  @default("")
   gia       Float   @default(0)
   giaGoc    Float   @default(0)
+  ship      Float   @default(600)
   soLuong   Int     @default(1)
   trangThai String  @default("Chưa đặt")
   paid      Boolean @default(false)
