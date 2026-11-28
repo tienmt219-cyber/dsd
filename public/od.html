@@ -14,6 +14,7 @@ input,select,textarea,button{font-family:inherit;outline:none}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
 @keyframes slideUp{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}
 select.st-pill{appearance:none;-webkit-appearance:none;text-align:center}
+.od-tb tbody tr:hover{background:rgba(124,58,237,.06)}
 ::-webkit-scrollbar{width:4px;height:4px}::-webkit-scrollbar-thumb{background:#CBD5E1;border-radius:4px}
 </style>
 </head>
@@ -215,7 +216,7 @@ function Main(){
   const filtered=useMemo(()=>{
     let L=orders;
     if(filt!=="Tất cả")L=L.filter(o=>o.trangThai===filt);
-    if(search.trim()){const q=search.trim().toLowerCase();L=L.filter(o=>(o.tenKhach+" "+o.maSP+" "+o.tenSP+" "+o.note).toLowerCase().includes(q));}
+    if(search.trim()){const q=search.trim().toLowerCase();L=L.filter(o=>(o.tenKhach+" "+o.maSP+" "+o.tenSP+" "+o.note+" "+o.linkFb+" #"+String(o.id).padStart(4,"0")).toLowerCase().includes(q));}
     return L;
   },[orders,filt,search]);
 
@@ -324,33 +325,41 @@ function Main(){
           <div style={{display:"flex",gap:6,marginBottom:10,flexWrap:"wrap",alignItems:"center"}}>
             {["Tất cả",...ST].map(s=>{const n=s==="Tất cả"?orders.length:orders.filter(o=>o.trangThai===s).length;const on=filt===s;const c=STC[s]||t.ac;
               return <button key={s} onClick={()=>setFilt(s)} style={{padding:"5px 11px",borderRadius:16,border:`1.5px solid ${on?c:t.bd}`,background:on?c+"18":t.sf,color:on?c:t.dm,fontSize:11,fontWeight:700,cursor:"pointer"}}>{s} ({n})</button>;})}
-            <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Tìm khách / mã SP..." style={{flex:1,minWidth:150,padding:"7px 12px",borderRadius:16,border:`1.5px solid ${t.bd}`,fontSize:12,background:t.sf,color:t.tx}}/>
+            <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Tìm khách / mã SP / mã đơn..." style={{flex:1,minWidth:150,padding:"7px 12px",borderRadius:16,border:`1.5px solid ${t.bd}`,fontSize:12,background:t.sf,color:t.tx}}/>
           </div>
           {filtered.length===0&&<div style={{textAlign:"center",color:t.dm,fontSize:13,padding:"40px 0"}}>Chưa có đơn nào — bấm ＋ để thêm!</div>}
-          {filtered.map(o=><div key={o.id} style={card}>
-            <div style={{display:"flex",alignItems:"center",gap:8}}>
-              <Avatar name={o.tenKhach}/>
-              <div style={{flex:1,minWidth:0}}>
-                <div style={{display:"flex",alignItems:"center",gap:5}}>
-                  <b style={{fontSize:13,color:t.tx,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{o.tenKhach}</b>
-                  {o.linkFb&&<a href={o.linkFb} target="_blank" rel="noreferrer" style={{fontSize:12,textDecoration:"none"}}>🔗</a>}
-                </div>
-                <div style={{fontSize:10,color:t.dm}}>{o.ngayTao}</div>
-              </div>
-              <select className="st-pill" value={o.trangThai} onChange={e=>setStatus(o,e.target.value)} style={{padding:"5px 8px",borderRadius:8,border:`1.5px solid ${STC[o.trangThai]}40`,background:STC[o.trangThai]+"15",color:STC[o.trangThai],fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>
-                {ST.map(s=><option key={s} value={s}>{s}</option>)}
-              </select>
-            </div>
-            <div style={{paddingLeft:40,marginTop:5,fontSize:12.5,color:t.tx}}>
-              <b style={{color:t.ac}}>{o.maSP}</b>{o.tenSP?` · ${o.tenSP}`:""}{o.soLuong>1?` ×${o.soLuong}`:""} <b style={{color:"#D97706"}}>¥{fmt(o.gia*o.soLuong)}</b>{o.ship>0&&<span style={{fontSize:10,color:t.dm}}> +ship ¥{fmt(o.ship)}</span>}
-              {o.trangThai==="Đã đặt"&&(o.paid?<span style={{marginLeft:6,fontSize:10,background:"#D1FAE5",color:"#065F46",padding:"1px 6px",borderRadius:8,fontWeight:700}}>💰 Đã CK</span>:<span style={{marginLeft:6,fontSize:10,background:"#FEF3C7",color:"#92400E",padding:"1px 6px",borderRadius:8,fontWeight:700}}>⏳ Chờ CK</span>)}
-            </div>
-            {o.note&&<div style={{paddingLeft:40,marginTop:2,fontSize:11,color:t.dm}}>📝 {o.note}</div>}
-            <div style={{paddingLeft:40,marginTop:6,display:"flex",gap:6}}>
-              <button onClick={()=>setMEdit(o)} style={btn(t.bg,t.dm)}>✏️ Sửa</button>
-              <button onClick={()=>delOrder(o)} style={btn("#FEE2E2","#DC2626")}>🗑</button>
-            </div>
-          </div>)}
+          {filtered.length>0&&<div style={{overflowX:"auto",background:t.sf,border:`1px solid ${t.bd}`,borderRadius:12}}>
+            <table className="od-tb" style={{borderCollapse:"collapse",width:"100%",minWidth:980,fontSize:12,color:t.tx}}>
+              <thead><tr style={{background:t.bg}}>
+                {["Tên khách","Link FB","Mã SP","Mã đơn","Ngày","Tên SP","SL","Giá","Ship","Thành tiền","Trạng thái","CK","Ghi chú",""].map((h,i)=><th key={i} style={{padding:"8px 8px",textAlign:["SL","Giá","Ship","Thành tiền"].includes(h)?"right":"left",fontSize:10.5,fontWeight:700,color:t.dm,borderBottom:`1px solid ${t.bd}`,whiteSpace:"nowrap",position:"sticky",top:0,background:t.bg,...(i===0?{left:0,zIndex:2}:{})}}>{h}</th>)}
+              </tr></thead>
+              <tbody>{filtered.map(o=>{const td={padding:"7px 8px",borderBottom:`1px solid ${t.bd}`,verticalAlign:"middle"};const num={...td,textAlign:"right",whiteSpace:"nowrap"};
+                return <tr key={o.id}>
+                  <td style={{...td,fontWeight:700,whiteSpace:"nowrap",position:"sticky",left:0,background:t.sf,zIndex:1,maxWidth:140,overflow:"hidden",textOverflow:"ellipsis"}} title={o.tenKhach}>{o.tenKhach}</td>
+                  <td style={{...td,maxWidth:170}}>{o.linkFb?<div style={{display:"flex",alignItems:"center",gap:4}}>
+                    <a href={o.linkFb} target="_blank" rel="noreferrer" title={o.linkFb} style={{color:"#2563EB",textDecoration:"none",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",minWidth:0}}>{o.linkFb.replace(/^https?:\/\/(www\.|m\.)?/,"")}</a>
+                    <button onClick={()=>{copyText(o.linkFb);msg("📋 Đã copy link FB");}} title="Copy link" style={{border:"none",background:"transparent",cursor:"pointer",fontSize:11,padding:0,flexShrink:0}}>📋</button>
+                  </div>:<span style={{color:t.dm}}>—</span>}</td>
+                  <td style={{...td,fontWeight:800,color:t.ac,whiteSpace:"nowrap"}}>{o.maSP}</td>
+                  <td style={{...td,whiteSpace:"nowrap",fontWeight:700,color:t.dm}}>#{String(o.id).padStart(4,"0")}</td>
+                  <td style={{...td,whiteSpace:"nowrap",color:t.dm,fontSize:11}}>{o.ngayTao}</td>
+                  <td style={{...td,maxWidth:180,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={o.tenSP}>{o.tenSP||<span style={{color:t.dm}}>—</span>}</td>
+                  <td style={num}>{o.soLuong}</td>
+                  <td style={num}>¥{fmt(o.gia)}</td>
+                  <td style={{...num,color:t.dm}}>{o.ship>0?`¥${fmt(o.ship)}`:"—"}</td>
+                  <td style={{...num,fontWeight:800,color:"#D97706"}}>¥{fmt(o.gia*o.soLuong+(o.ship||0))}</td>
+                  <td style={td}><select className="st-pill" value={o.trangThai} onChange={e=>setStatus(o,e.target.value)} style={{padding:"4px 6px",borderRadius:8,border:`1.5px solid ${STC[o.trangThai]}40`,background:STC[o.trangThai]+"15",color:STC[o.trangThai],fontSize:11,fontWeight:700,cursor:"pointer"}}>
+                    {ST.map(s=><option key={s} value={s}>{s}</option>)}
+                  </select></td>
+                  <td style={{...td,whiteSpace:"nowrap"}}>{o.trangThai==="Đã đặt"?(o.paid?<span style={{fontSize:10,background:"#D1FAE5",color:"#065F46",padding:"2px 6px",borderRadius:8,fontWeight:700}}>💰 Đã CK</span>:<span style={{fontSize:10,background:"#FEF3C7",color:"#92400E",padding:"2px 6px",borderRadius:8,fontWeight:700}}>⏳ Chờ</span>):<span style={{color:t.dm}}>—</span>}</td>
+                  <td style={{...td,maxWidth:160,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",color:t.dm,fontSize:11}} title={o.note}>{o.note||""}</td>
+                  <td style={{...td,whiteSpace:"nowrap"}}>
+                    <button onClick={()=>setMEdit(o)} style={{...btn(t.bg,t.dm),marginRight:4}}>✏️</button>
+                    <button onClick={()=>delOrder(o)} style={btn("#FEE2E2","#DC2626")}>🗑</button>
+                  </td>
+                </tr>;})}</tbody>
+            </table>
+          </div>}
         </div>}
 
         {tab==="ck"&&<div>

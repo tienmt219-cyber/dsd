@@ -1,0 +1,77 @@
+name: Deploy VPS
+
+# Tự deploy khi push lên nhánh VPS đang chạy.
+# An toàn dữ liệu:
+#  - Backup dev.db / dev2.db / dev3.db trước mỗi lần deploy (/root/dsd-backups/predeploy-*)
+#  - KHÔNG BAO GIỜ chạy prisma db push / migrate (không đụng schema DB)
+#  - *.db nằm trong .gitignore → git pull không ghi đè dữ liệu
+#  - Chỉ đổi file trong public/ → không build, không restart (web 1-2 không gián đoạn)
+#  - Build lỗi → quay về commit cũ, giữ web đang chạy
+
+on:
+  push:
+    branches: [genspark_ai_developer]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Deploy qua SSH
+        env:
+          KEY: ${{ secrets.SSH }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -o ServerAliveInterval=30 root@45.77.28.47 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          cd /root/dsd
+          BRANCH=genspark_ai_developer
+
+          echo "== 1. Backup DB"
+          TS=$(date +%Y%m%d-%H%M%S)
+          B=/root/dsd-backups/predeploy-$TS
+          mkdir -p "$B"
+          for db in dev.db dev2.db dev3.db; do
+            if [ -f "$db" ]; then sqlite3 "$db" ".backup '$B/$db'"; fi
+          done
+          ls -la "$B"
+          # giữ 20 bản predeploy gần nhất
+          ls -dt /root/dsd-backups/predeploy-* 2>/dev/null | tail -n +21 | xargs -r rm -rf
+
+          echo "== 2. Lấy code mới"
+          [ "$(git branch --show-current)" = "$BRANCH" ] || { echo "VPS không ở nhánh $BRANCH → dừng"; exit 1; }
+          if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+            echo "VPS có file sửa tay chưa commit → dừng, không ghi đè:"; git status --short --untracked-files=no; exit 1
+          fi
+          OLD=$(git rev-parse HEAD)
+          git fetch origin "$BRANCH"
+          git merge --ff-only FETCH_HEAD
+          NEW=$(git rev-parse HEAD)
+          CHANGED=$(git diff --name-only "$OLD" "$NEW")
+          echo "$OLD → $NEW"; echo "$CHANGED"
+          [ -n "$CHANGED" ] || { echo "Không có gì mới"; exit 0; }
+
+          echo "== 3. Build nếu cần"
+          if ! echo "$CHANGED" | grep -qvE '^(public/|\.github/)|\.md$'; then
+            echo "Chỉ đổi file tĩnh → không build, không restart. Xong."
+            exit 0
+          fi
+          if echo "$CHANGED" | grep -qE '^package(-lock)?\.json$'; then npm install --production=false; fi
+          if echo "$CHANGED" | grep -qE '^prisma/schema\.prisma$'; then npx prisma generate; fi
+          if npm run build; then
+            pm2 restart dsd
+            echo "✅ Build + restart xong"
+          else
+            echo "❌ Build lỗi → quay về $OLD"
+            git reset --hard "$OLD"
+            npm run build && pm2 restart dsd
+            exit 1
+          fi
+          REMOTE
