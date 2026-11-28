@@ -276,3 +276,16 @@ model OdOrder {
   ngayTao   String  @default("")
   updatedAt DateTime @updatedAt
 }
+
+model StaffOrder {
+  id        String   @id @default(cuid())
+  maDon     String   @default("")
+  tenKhach  String
+  linkFb    String   @default("")
+  donHang   String   @default("")
+  trangThai String   @default("Mới")
+  daThanhToan Boolean @default(false)
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
