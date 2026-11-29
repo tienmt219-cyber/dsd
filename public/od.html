@@ -98,7 +98,6 @@ function OrderForm({order,products,onSave,onClose,t}){
     setBusy(false);onClose();
   };
   return <div>
-    <datalist id="odMaList">{products.map(x=><option key={x.id} value={x.maSP}>{x.tenSP?`${x.tenSP} · ¥${fmt(x.gia)}`:""}</option>)}</datalist>
     <div style={{marginBottom:10}}><label style={lb}>Mã đơn</label><input value={d.maDon} onChange={e=>setD({...d,maDon:e.target.value})} style={inp} placeholder="VD: OD1128-01"/></div>
     <div style={{marginBottom:10}}><label style={lb}>Tên khách *</label><input value={d.tenKhach} onChange={e=>setD({...d,tenKhach:e.target.value})} style={inp} autoFocus={!order}/></div>
     <div style={{marginBottom:10}}><label style={lb}>Link FB</label>
@@ -110,7 +109,7 @@ function OrderForm({order,products,onSave,onClose,t}){
 
     {order?<div>{/* ── sửa 1 đơn ── */}
       <div style={{display:"flex",gap:8,marginBottom:4}}>
-        <div style={{flex:2}}><label style={lb}>Mã SP *</label><input value={d.maSP} onChange={e=>setD({...d,maSP:e.target.value.toUpperCase()})} list="odMaList" style={inp}/></div>
+        <div style={{flex:2}}><label style={lb}>Mã SP *</label><MaInput value={d.maSP} onChange={v=>setD(x=>({...x,maSP:v}))} products={products} t={t} style={inp}/></div>
         <div style={{flex:1}}><label style={lb}>SL</label><input type="number" min="1" value={d.soLuong} onChange={e=>setD({...d,soLuong:e.target.value})} style={inp}/></div>
         <div style={{flex:1}}><label style={lb}>Ship (¥)</label><input type="number" min="0" value={d.ship} onChange={e=>setD({...d,ship:e.target.value})} style={inp}/></div>
       </div>
@@ -121,7 +120,7 @@ function OrderForm({order,products,onSave,onClose,t}){
       <label style={lb}>🛒 Giỏ hàng ({items.filter(it=>it.maSP.trim()).length} món)</label>
       {items.map((it,i)=>{const p=findP(it.maSP);return <div key={i} style={{marginBottom:6}}>
         <div style={{display:"flex",gap:6}}>
-          <input value={it.maSP} onChange={e=>setItem(i,"maSP",e.target.value.toUpperCase())} list="odMaList" placeholder={`Mã SP #${i+1}`} style={{...inp,flex:2}}/>
+          <div style={{flex:2,minWidth:0}}><MaInput value={it.maSP} onChange={v=>setItem(i,"maSP",v)} products={products} t={t} placeholder={`Mã SP #${i+1}`} style={inp}/></div>
           <input type="number" min="1" value={it.soLuong} onChange={e=>setItem(i,"soLuong",e.target.value)} style={{...inp,flex:0.7,minWidth:54}} title="SL"/>
           {items.length>1&&<button onClick={()=>setItems(prev=>prev.filter((_,j)=>j!==i))} style={{padding:"0 10px",borderRadius:10,border:"none",background:"#FEE2E2",color:"#DC2626",cursor:"pointer",fontSize:13}}>✕</button>}
         </div>
@@ -172,12 +171,43 @@ function App(){
   return <Main/>;
 }
 
+// ô Mã SP có gợi ý tự vẽ (thay datalist — datalist không bấm được trên iPhone / trong bảng)
+function MaInput({value,onChange,onPick,onBlur,onKeyDown,products,t,style,placeholder,autoFocus}){
+  const ref=useRef(null);const picking=useRef(false);
+  const [open,setOpen]=useState(false);const [rect,setRect]=useState(null);
+  const q=String(value||"").trim().toUpperCase();
+  const list=(q?products.filter(p=>String(p.maSP).toUpperCase().includes(q)||String(p.tenSP||"").toUpperCase().includes(q)):products).slice(0,8);
+  const place=useCallback(()=>{const r=ref.current&&ref.current.getBoundingClientRect();if(r)setRect({left:Math.min(r.left,window.innerWidth-250),top:r.bottom+2,width:Math.max(r.width,240)});},[]);
+  useEffect(()=>{if(!open)return;place();window.addEventListener("scroll",place,true);window.addEventListener("resize",place);return()=>{window.removeEventListener("scroll",place,true);window.removeEventListener("resize",place);};},[open,place,value]);
+  const pick=m=>{picking.current=true;onChange(m);setOpen(false);onPick&&onPick(m);setTimeout(()=>{picking.current=false;},400);};
+  return <>
+    <input ref={ref} autoFocus={autoFocus} value={value} placeholder={placeholder} autoComplete="off"
+      onChange={e=>{onChange(e.target.value.toUpperCase());setOpen(true);}}
+      onFocus={()=>setOpen(true)}
+      onBlur={()=>setTimeout(()=>{setOpen(false);if(!picking.current&&onBlur)onBlur();},180)}
+      onKeyDown={e=>{if(e.key==="Enter"&&open&&list.length===1&&list[0].maSP!==q){e.preventDefault();pick(list[0].maSP);return;}if(e.key==="Escape")setOpen(false);onKeyDown&&onKeyDown(e);}}
+      style={style}/>
+    {open&&rect&&list.length>0&&ReactDOM.createPortal(
+      <div style={{position:"fixed",left:rect.left,top:rect.top,width:rect.width,maxHeight:260,overflowY:"auto",background:t.sf,border:`1.5px solid ${t.ac}`,borderRadius:10,boxShadow:"0 8px 24px rgba(0,0,0,.18)",zIndex:500}}>
+        {list.map(p=><div key={p.id} onMouseDown={e=>e.preventDefault()} onClick={()=>pick(p.maSP)}
+          style={{padding:"9px 10px",cursor:"pointer",borderBottom:`1px solid ${t.bd}`,display:"flex",gap:8,alignItems:"center",fontSize:13,color:t.tx}}>
+          <b style={{color:t.ac,minWidth:52}}>{p.maSP}</b>
+          <span style={{flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",color:t.dm,fontSize:12}}>{p.tenSP}</span>
+          <span style={{color:"#D97706",fontWeight:700,fontSize:12}}>¥{fmt(p.gia)}</span>
+        </div>)}
+      </div>,document.body)}
+  </>;
+}
 // ô sửa trực tiếp: bấm vào → nhập → Enter/rời ô = lưu, Esc = huỷ
-function EditCell({value,onSave,type="text",list,upper,display,t,style,placeholder}){
+function EditCell({value,onSave,type="text",suggest,upper,display,t,style,placeholder}){
   const [ed,setEd]=useState(false);const [v,setV]=useState("");
   const start=()=>{setV(value==null?"":String(value));setEd(true);};
   const done=ok=>{setEd(false);if(!ok)return;let nv=upper?v.trim().toUpperCase():v.trim();if(nv!==String(value==null?"":value).trim())onSave(type==="number"?Number(nv)||0:nv);};
-  if(ed)return <input autoFocus type={type} list={list} value={v} onChange={e=>setV(upper?e.target.value.toUpperCase():e.target.value)} onBlur={()=>done(true)} onKeyDown={e=>{if(e.key==="Enter")e.target.blur();if(e.key==="Escape")done(false);}} style={{width:"100%",minWidth:type==="number"?60:90,padding:"4px 6px",borderRadius:6,border:`1.5px solid ${t.ac}`,fontSize:12,background:t.inp,color:t.tx,textAlign:type==="number"?"right":"left"}}/>;
+  const istyle={width:"100%",minWidth:type==="number"?60:90,padding:"4px 6px",borderRadius:6,border:`1.5px solid ${t.ac}`,fontSize:12,background:t.inp,color:t.tx,textAlign:type==="number"?"right":"left"};
+  if(ed&&suggest)return <MaInput autoFocus value={v} onChange={setV} products={suggest} t={t} style={istyle}
+    onPick={m=>{setEd(false);if(m!==String(value||""))onSave(m);}} onBlur={()=>done(true)}
+    onKeyDown={e=>{if(e.key==="Enter")e.target.blur();if(e.key==="Escape")done(false);}}/>;
+  if(ed)return <input autoFocus type={type} value={v} onChange={e=>setV(upper?e.target.value.toUpperCase():e.target.value)} onBlur={()=>done(true)} onKeyDown={e=>{if(e.key==="Enter")e.target.blur();if(e.key==="Escape")done(false);}} style={{width:"100%",minWidth:type==="number"?60:90,padding:"4px 6px",borderRadius:6,border:`1.5px solid ${t.ac}`,fontSize:12,background:t.inp,color:t.tx,textAlign:type==="number"?"right":"left"}}/>;
   return <div onClick={start} title="Bấm để sửa" style={{cursor:"text",minHeight:18,borderRadius:4,...style}}>{display!==undefined?display:(value!==""&&value!=null?value:<span style={{color:t.dm}}>{placeholder||"—"}</span>)}</div>;
 }
 
@@ -348,7 +378,6 @@ function Main(){
             <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Tìm mọi thứ: tên, link FB, mã SP, mã đơn, giá..." style={{flex:1,minWidth:150,padding:"7px 12px",borderRadius:16,border:`1.5px solid ${t.bd}`,fontSize:12,background:t.sf,color:t.tx}}/>
           </div>
           {filtered.length===0&&<div style={{textAlign:"center",color:t.dm,fontSize:13,padding:"40px 0"}}>Chưa có đơn nào — bấm ＋ để thêm!</div>}
-          <datalist id="odMaList">{products.map(x=><option key={x.id} value={x.maSP}>{x.tenSP?`${x.tenSP} · ¥${fmt(x.gia)}`:""}</option>)}</datalist>
           {filtered.length>0&&<div style={{overflowX:"auto",background:t.sf,border:`1px solid ${t.bd}`,borderRadius:12}}>
             <table className="od-tb" style={{borderCollapse:"collapse",width:"100%",minWidth:role==="admin"?1150:980,fontSize:12,color:t.tx}}>
               <thead><tr style={{background:t.bg}}>
@@ -362,7 +391,7 @@ function Main(){
                     {o.linkFb&&<a href={o.linkFb} target="_blank" rel="noreferrer" title="Mở FB" style={{textDecoration:"none",fontSize:11,flexShrink:0}}>🔗</a>}
                     {o.linkFb&&<button onClick={()=>{copyText(o.linkFb);msg("📋 Đã copy link FB");}} title="Copy link" style={{border:"none",background:"transparent",cursor:"pointer",fontSize:11,padding:0,flexShrink:0}}>📋</button>}
                   </div></td>
-                  <td style={{...td,fontWeight:800,color:t.ac,whiteSpace:"nowrap"}}>{ec("maSP",{upper:true,list:"odMaList"})}</td>
+                  <td style={{...td,fontWeight:800,color:t.ac,whiteSpace:"nowrap"}}>{ec("maSP",{upper:true,suggest:products})}</td>
                   <td style={{...td,whiteSpace:"nowrap"}}><div style={{display:"flex",alignItems:"center",gap:4}}>
                     <div style={{fontWeight:700,minWidth:50}}>{ec("maDon",{placeholder:"+ mã đơn"})}</div>
                     {o.maDon&&<button onClick={()=>{copyText(o.maDon);msg("📋 Đã copy mã đơn "+o.maDon);}} title="Copy mã đơn" style={{border:"none",background:"transparent",cursor:"pointer",fontSize:11,padding:0,flexShrink:0}}>📋</button>}
