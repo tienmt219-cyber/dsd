@@ -100,6 +100,8 @@ export async function POST(request: NextRequest) {
           .map((it) => ({
             maSP: String(it?.maSP ?? "").trim().toUpperCase(),
             soLuong: Math.max(1, Number(it?.soLuong) || 1),
+            // giá nhập tay (mã lẻ / giá riêng); bỏ trống → lấy giá Catalog
+            gia: it?.gia !== undefined && it?.gia !== null && it?.gia !== "" ? Math.max(0, Number(it.gia) || 0) : null,
           }))
           .filter((it) => it.maSP);
         if (!items.length) return json({ error: "Thiếu mã SP" });
@@ -121,7 +123,7 @@ export async function POST(request: NextRequest) {
               maDon,
               maSP: it.maSP,
               tenSP: p?.tenSP ?? "",
-              gia: p?.gia ?? 0,
+              gia: it.gia ?? p?.gia ?? 0,
               giaGoc: p?.giaGoc ?? 0,
               ship: i === 0 ? ship : 0,
               soLuong: it.soLuong,
@@ -228,12 +230,15 @@ export async function POST(request: NextRequest) {
         if (body.giaGoc !== undefined) data.giaGoc = Number(body.giaGoc) || 0;
         if (body.note !== undefined) data.note = String(body.note).trim();
         if (body.maSP !== undefined) data.maSP = String(body.maSP).trim().toUpperCase();
+        const old = await prisma3.odProduct.findUnique({ where: { id } });
+        if (!old) return json({ error: "SP không tồn tại" });
         const p = await prisma3.odProduct.update({ where: { id }, data });
         // đồng bộ giá/tên vào các đơn CHƯA ĐẶT dùng mã này (đơn đã đặt giữ giá cũ)
         if (body.syncOrders) {
+          // chỉ đổi giá các đơn đang dùng đúng giá Catalog cũ — đơn đã nhập giá tay giữ nguyên
           await prisma3.odOrder.updateMany({
-            where: { maSP: p.maSP, trangThai: "Chưa đặt" },
-            data: { tenSP: p.tenSP, gia: p.gia, giaGoc: p.giaGoc },
+            where: { maSP: old.maSP, trangThai: "Chưa đặt", gia: old.gia },
+            data: { tenSP: p.tenSP, gia: p.gia },
           });
         }
         return json({ success: true, product: p });
