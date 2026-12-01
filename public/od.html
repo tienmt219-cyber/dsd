@@ -85,75 +85,64 @@ function Login({onOk}){
 }
 
 function OrderForm({order,products,onSave,onClose,t}){
+  // 1 đơn = 1 dòng: Mã đơn / Mã SP / Tên SP nhập nhiều dòng trong 1 ô · Giá = giá tổng
   const norm=s=>String(s||"").trim().toUpperCase();
-  const [d,setD]=useState(order?{maDon:order.maDon||"",tenKhach:order.tenKhach,linkFb:order.linkFb,maSP:order.maSP,gia:order.gia,soLuong:order.soLuong,ship:order.ship,note:order.note,trangThai:order.trangThai}:{maDon:"",tenKhach:"",linkFb:"",ship:600,note:"",trangThai:"Chưa đặt"});
-  const [items,setItems]=useState(order?null:[{maSP:"",soLuong:1,gia:""}]); // giỏ (chỉ khi thêm mới)
-  const [busy,setBusy]=useState(false);
+  const o=order||{};
+  const [d,setD]=useState({maDon:o.maDon||"",tenKhach:o.tenKhach||"",linkFb:o.linkFb||"",maSP:o.maSP||"",tenSP:o.tenSP||"",gia:order?o.gia:"",soLuong:o.soLuong||1,ship:order?o.ship:600,note:o.note||"",trangThai:o.trangThai||"Chưa đặt"});
+  const [busy,setBusy]=useState(false);const maRef=useRef(null);
   const inp={width:"100%",padding:"10px 12px",borderRadius:10,border:`1.5px solid ${t.bd}`,fontSize:14,background:t.inp,color:t.tx};
+  const ta={...inp,resize:"vertical",lineHeight:1.45,fontFamily:"inherit"};
   const lb={fontSize:11,color:t.dm,fontWeight:600,marginBottom:4,display:"block"};
+  const rows=v=>Math.max(2,String(v||"").split("\n").length);
   const findP=ma=>products.find(x=>norm(x.maSP)===norm(ma));
-  const setItem=(i,k,v)=>setItems(prev=>prev.map((it,j)=>j===i?{...it,[k]:v}:it));
-  const setItemMa=(i,v)=>setItems(prev=>prev.map((it,j)=>{if(j!==i)return it;const p=findP(v);return {...it,maSP:v,gia:p?p.gia:it.gia};}));
-  const cartTotal=items?items.reduce((s,it)=>s+(Number(it.gia)||0)*Math.max(1,Number(it.soLuong)||1),0):0;
-  const editP=order?findP(d.maSP):null;
+  const lines=String(d.maSP||"").split("\n").map(x=>x.trim()).filter(Boolean);
+  const info=lines.map(m=>({m,p:findP(m)}));
+  const catSum=info.reduce((s,x)=>s+(x.p?x.p.gia:0),0);const nLe=info.filter(x=>!x.p).length;
+  const last=String(d.maSP||"").split("\n").pop().trim().toUpperCase();
+  const sug=last?products.filter(p=>norm(p.maSP)!==last&&(norm(p.maSP).includes(last)||norm(p.tenSP).includes(last))).slice(0,6):[];
+  const pickSug=m=>{const L=String(d.maSP||"").split("\n");L[L.length-1]=m;setD(x=>({...x,maSP:L.join("\n")+"\n"}));setTimeout(()=>maRef.current&&maRef.current.focus(),0);};
+  const fillCat=()=>setD(x=>({...x,tenSP:info.map(i=>i.p?(i.p.tenSP||i.m):"").join("\n").replace(/\n+$/,""),gia:catSum}));
+  const tot=(Number(d.gia)||0)*Math.max(1,Number(d.soLuong)||1)+Math.max(0,Number(d.ship)||0);
   const save=async()=>{
     if(!d.tenKhach.trim())return alert("Thiếu tên khách!");
-    if(order){
-      if(!d.maSP.trim())return alert("Thiếu mã SP!");
-      if(!(Number(d.gia)>0)&&!confirm("Giá đang ¥0 — vẫn lưu?"))return;
-      if(busy)return;setBusy(true);
-      await onSave({...d,maSP:d.maSP.trim().toUpperCase(),gia:Math.max(0,Number(d.gia)||0),soLuong:Math.max(1,Number(d.soLuong)||1),ship:Math.max(0,Number(d.ship)||0)});
-    }else{
-      const good=items.filter(it=>it.maSP.trim());
-      if(!good.length)return alert("Thiếu mã SP!");
-      const zero=good.filter(it=>!(Number(it.gia)>0)).map(it=>it.maSP);
-      if(zero.length&&!confirm(`Món ${zero.join(", ")} đang giá ¥0 — vẫn lưu?`))return;
-      if(busy)return;setBusy(true);
-      await onSave({maDon:d.maDon,tenKhach:d.tenKhach,linkFb:d.linkFb,note:d.note,trangThai:d.trangThai,ship:Math.max(0,Number(d.ship)||0),items:good.map(it=>({maSP:it.maSP.trim().toUpperCase(),soLuong:Math.max(1,Number(it.soLuong)||1),gia:Math.max(0,Number(it.gia)||0)}))});
-    }
+    if(!lines.length)return alert("Thiếu mã SP!");
+    if(!(Number(d.gia)>0)&&!confirm("Giá đang ¥0 — vẫn lưu?"))return;
+    if(busy)return;setBusy(true);
+    const clean=v=>String(v||"").split("\n").map(x=>x.trim()).filter(Boolean).join("\n");
+    const base={maDon:clean(d.maDon),tenKhach:d.tenKhach.trim(),linkFb:d.linkFb.trim(),note:d.note,trangThai:d.trangThai,ship:Math.max(0,Number(d.ship)||0)};
+    const maSP=lines.map(x=>x.toUpperCase()).join("\n"),tenSP=String(d.tenSP||"").replace(/\s+$/,""),gia=Math.max(0,Number(d.gia)||0);
+    if(order)await onSave({...base,maSP,tenSP,gia,soLuong:Math.max(1,Number(d.soLuong)||1)});
+    else await onSave({...base,items:[{maSP,tenSP,gia,soLuong:1}]});
     setBusy(false);onClose();
   };
   return <div>
-    <div style={{marginBottom:10}}><label style={lb}>Mã đơn</label><input value={d.maDon} onChange={e=>setD({...d,maDon:e.target.value})} style={inp} placeholder="VD: OD1128-01"/></div>
-    <div style={{marginBottom:10}}><label style={lb}>Tên khách *</label><input value={d.tenKhach} onChange={e=>setD({...d,tenKhach:e.target.value})} style={inp} autoFocus={!order}/></div>
+    <div style={{marginBottom:10}}><label style={lb}>Mã đơn <span style={{fontWeight:400}}>(mỗi dòng 1 mã)</span></label><textarea value={d.maDon} onChange={e=>setD({...d,maDon:e.target.value})} rows={rows(d.maDon)} style={ta} placeholder={"OD1128-01\nOD1128-02"}/></div>
+    <div style={{marginBottom:10}}><label style={lb}>Tên khách *</label><input value={d.tenKhach} onChange={e=>setD({...d,tenKhach:e.target.value})} style={inp}/></div>
     <div style={{marginBottom:10}}><label style={lb}>Link FB</label>
       <div style={{display:"flex",gap:6}}>
         <input value={d.linkFb} onChange={e=>setD({...d,linkFb:e.target.value})} style={{...inp,flex:1}} placeholder="https://facebook.com/..."/>
-        <button onClick={async()=>{try{const s=await navigator.clipboard.readText();if(s&&s.includes("facebook"))setD({...d,linkFb:s.trim()});}catch{}}} style={{padding:"0 12px",borderRadius:10,border:`1.5px solid ${t.bd}`,background:t.sf,cursor:"pointer",fontSize:13}}>📋</button>
+        <button onClick={async()=>{try{const s=await navigator.clipboard.readText();if(s&&s.includes("facebook"))setD(x=>({...x,linkFb:s.trim()}));}catch{}}} style={{padding:"0 12px",borderRadius:10,border:`1.5px solid ${t.bd}`,background:t.sf,cursor:"pointer",fontSize:13}}>📋</button>
       </div>
     </div>
-
-    {order?<div>{/* ── sửa 1 đơn ── */}
-      <div style={{display:"flex",gap:8,marginBottom:4}}>
-        <div style={{flex:2}}><label style={lb}>Mã SP *</label><MaInput value={d.maSP} onChange={v=>setD(x=>{const p=findP(v);return {...x,maSP:v,gia:p?p.gia:x.gia};})} products={products} t={t} style={inp}/></div>
-        <div style={{flex:1.2}}><label style={lb}>Giá (¥)</label><input type="number" min="0" inputMode="numeric" value={d.gia} onChange={e=>setD({...d,gia:e.target.value})} style={inp}/></div>
-        <div style={{flex:1}}><label style={lb}>SL</label><input type="number" min="1" value={d.soLuong} onChange={e=>setD({...d,soLuong:e.target.value})} style={inp}/></div>
-        <div style={{flex:1}}><label style={lb}>Ship (¥)</label><input type="number" min="0" value={d.ship} onChange={e=>setD({...d,ship:e.target.value})} style={inp}/></div>
-      </div>
-      {d.maSP&&editP&&<div style={{background:"#D1FAE5",borderRadius:8,padding:"6px 10px",marginBottom:8,fontSize:12,color:"#065F46",fontWeight:600}}>✓ {editP.tenSP||editP.maSP} · giá Catalog ¥{fmt(editP.gia)}</div>}
-      {d.maSP&&!editP&&<div style={{background:"#FEF3C7",borderRadius:8,padding:"6px 10px",marginBottom:8,fontSize:11,color:"#92400E"}}>Mã lẻ "{d.maSP}" — nhập giá tay</div>}
+    <div style={{display:"flex",gap:8,marginBottom:4}}>
+      <div style={{flex:1,minWidth:0}}><label style={lb}>Mã SP * <span style={{fontWeight:400}}>(mỗi dòng 1 mã)</span></label>
+        <textarea ref={maRef} value={d.maSP} onChange={e=>setD({...d,maSP:e.target.value.toUpperCase()})} rows={rows(d.maSP)} style={ta} placeholder={"AK01\nQJ02"} autoCapitalize="characters" autoComplete="off"/></div>
+      <div style={{flex:1.3,minWidth:0}}><label style={lb}>Tên SP <span style={{fontWeight:400}}>(tuỳ chọn)</span></label>
+        <textarea value={d.tenSP} onChange={e=>setD({...d,tenSP:e.target.value})} rows={Math.max(rows(d.tenSP),rows(d.maSP))} style={ta}/></div>
     </div>
-    :<div>{/* ── giỏ hàng: nhiều SP 1 lần ── */}
-      <label style={lb}>🛒 Giỏ hàng ({items.filter(it=>it.maSP.trim()).length} món)</label>
-      {items.map((it,i)=>{const p=findP(it.maSP);return <div key={i} style={{marginBottom:6}}>
-        <div style={{display:"flex",gap:6}}>
-          <div style={{flex:2,minWidth:0}}><MaInput value={it.maSP} onChange={v=>setItemMa(i,v)} products={products} t={t} placeholder={`Mã SP #${i+1}`} style={inp}/></div>
-          <input type="number" min="0" inputMode="numeric" value={it.gia} onChange={e=>setItem(i,"gia",e.target.value)} placeholder="Giá ¥" style={{...inp,flex:1.3,minWidth:70}} title="Giá"/>
-          <input type="number" min="1" value={it.soLuong} onChange={e=>setItem(i,"soLuong",e.target.value)} style={{...inp,flex:0.6,minWidth:46}} title="SL"/>
-          {items.length>1&&<button onClick={()=>setItems(prev=>prev.filter((_,j)=>j!==i))} style={{padding:"0 10px",borderRadius:10,border:"none",background:"#FEE2E2",color:"#DC2626",cursor:"pointer",fontSize:13}}>✕</button>}
-        </div>
-        {it.maSP&&p&&<div style={{fontSize:11,color:"#065F46",fontWeight:600,marginTop:2,paddingLeft:4}}>✓ {p.tenSP||p.maSP}{Number(it.soLuong)>1&&Number(it.gia)>0?` · ¥${fmt(it.gia)} ×${it.soLuong} = ¥${fmt(Number(it.gia)*Number(it.soLuong))}`:""}</div>}
-        {it.maSP&&!p&&<div style={{fontSize:10,color:"#92400E",marginTop:2,paddingLeft:4}}>Mã lẻ — nhập giá tay{Number(it.gia)>0&&Number(it.soLuong)>1?` · ×${it.soLuong} = ¥${fmt(Number(it.gia)*Number(it.soLuong))}`:""}</div>}
-      </div>;})}
-      <button onClick={()=>setItems(prev=>[...prev,{maSP:"",soLuong:1,gia:""}])} style={{width:"100%",padding:8,borderRadius:10,border:`1.5px dashed ${t.ac}`,background:"transparent",color:t.ac,fontSize:12,fontWeight:700,cursor:"pointer",marginBottom:8}}>＋ Thêm món</button>
-      <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:8}}>
-        <div style={{flex:1}}><label style={lb}>Ship cả giỏ (¥)</label><input type="number" min="0" value={d.ship} onChange={e=>setD({...d,ship:e.target.value})} style={inp}/></div>
-        <div style={{flex:1,textAlign:"right",paddingTop:16}}>
-          <div style={{fontSize:11,color:t.dm}}>Tổng khách CK</div>
-          <b style={{fontSize:16,color:"#D97706"}}>¥{fmt(cartTotal+Math.max(0,Number(d.ship)||0))}</b>
-        </div>
-      </div>
+    {sug.length>0&&<div style={{display:"flex",gap:4,flexWrap:"wrap",marginBottom:6}}>
+      {sug.map(p=><button key={p.id} onMouseDown={e=>e.preventDefault()} onClick={()=>pickSug(p.maSP)} style={{padding:"5px 8px",borderRadius:8,border:`1.5px solid ${t.ac}`,background:t.ab,color:t.ac,fontSize:12,fontWeight:700,cursor:"pointer"}}>{p.maSP} <span style={{fontWeight:400,color:t.dm}}>{p.tenSP} ¥{fmt(p.gia)}</span></button>)}
     </div>}
+    {info.length>0&&<div style={{background:t.bg,borderRadius:8,padding:"6px 10px",marginBottom:8,fontSize:11.5}}>
+      {info.map((x,i)=><div key={i} style={{color:x.p?"#065F46":"#92400E"}}>{x.p?`✓ ${x.m} · ${x.p.tenSP||""} · ¥${fmt(x.p.gia)}`:`• ${x.m} · mã lẻ`}</div>)}
+      {catSum>0&&<button onClick={fillCat} style={{marginTop:5,padding:"4px 9px",borderRadius:8,border:"none",background:"#D1FAE5",color:"#065F46",fontSize:11,fontWeight:700,cursor:"pointer"}}>↙ Điền tên + giá theo Catalog (¥{fmt(catSum)}{nLe?` + ${nLe} mã lẻ chưa tính`:""})</button>}
+    </div>}
+    <div style={{display:"flex",gap:8,marginBottom:8,alignItems:"flex-end"}}>
+      <div style={{flex:1.3}}><label style={lb}>Giá tổng (¥)</label><input type="number" min="0" inputMode="numeric" value={d.gia} onChange={e=>setD({...d,gia:e.target.value})} style={inp}/></div>
+      {order&&<div style={{flex:0.7}}><label style={lb}>SL</label><input type="number" min="1" value={d.soLuong} onChange={e=>setD({...d,soLuong:e.target.value})} style={inp}/></div>}
+      <div style={{flex:1}}><label style={lb}>Ship (¥)</label><input type="number" min="0" inputMode="numeric" value={d.ship} onChange={e=>setD({...d,ship:e.target.value})} style={inp}/></div>
+      <div style={{flex:1,textAlign:"right"}}><div style={{fontSize:11,color:t.dm}}>Tổng CK</div><b style={{fontSize:16,color:"#D97706"}}>¥{fmt(tot)}</b></div>
+    </div>
 
     <div style={{marginBottom:10}}><label style={lb}>Ghi chú</label><input value={d.note} onChange={e=>setD({...d,note:e.target.value})} style={inp}/></div>
     <div style={{marginBottom:14}}><label style={lb}>Trạng thái</label>
@@ -214,16 +203,17 @@ function MaInput({value,onChange,onPick,onBlur,onKeyDown,products,t,style,placeh
   </>;
 }
 // ô sửa trực tiếp: bấm vào → nhập → Enter/rời ô = lưu, Esc = huỷ
-function EditCell({value,onSave,type="text",suggest,upper,display,t,style,placeholder}){
+function EditCell({value,onSave,type="text",suggest,upper,multi,display,t,style,placeholder}){
   const [ed,setEd]=useState(false);const [v,setV]=useState("");
   const start=()=>{setV(value==null?"":String(value));setEd(true);};
-  const done=ok=>{setEd(false);if(!ok)return;let nv=upper?v.trim().toUpperCase():v.trim();if(nv!==String(value==null?"":value).trim())onSave(type==="number"?Number(nv)||0:nv);};
+  const done=ok=>{setEd(false);if(!ok)return;let nv=upper?v.trim().toUpperCase():v.trim();if(multi)nv=nv.split("\n").map(x=>x.trim()).filter(Boolean).join("\n");if(nv!==String(value==null?"":value).trim())onSave(type==="number"?Number(nv)||0:nv);};
   const istyle={width:"100%",minWidth:type==="number"?60:90,padding:"4px 6px",borderRadius:6,border:`1.5px solid ${t.ac}`,fontSize:12,background:t.inp,color:t.tx,textAlign:type==="number"?"right":"left"};
+  if(ed&&multi)return <textarea autoFocus value={v} rows={Math.max(2,v.split("\n").length)} onChange={e=>setV(upper?e.target.value.toUpperCase():e.target.value)} onBlur={()=>done(true)} onKeyDown={e=>{if(e.key==="Escape")done(false);if(e.key==="Enter"&&(e.ctrlKey||e.metaKey))e.target.blur();}} style={{...istyle,minWidth:110,resize:"vertical",lineHeight:1.4,fontFamily:"inherit"}}/>;
   if(ed&&suggest)return <MaInput autoFocus value={v} onChange={setV} products={suggest} t={t} style={istyle}
     onPick={m=>{setEd(false);if(m!==String(value||""))onSave(m);}} onBlur={()=>done(true)}
     onKeyDown={e=>{if(e.key==="Enter")e.target.blur();if(e.key==="Escape")done(false);}}/>;
   if(ed)return <input autoFocus type={type} value={v} onChange={e=>setV(upper?e.target.value.toUpperCase():e.target.value)} onBlur={()=>done(true)} onKeyDown={e=>{if(e.key==="Enter")e.target.blur();if(e.key==="Escape")done(false);}} style={{width:"100%",minWidth:type==="number"?60:90,padding:"4px 6px",borderRadius:6,border:`1.5px solid ${t.ac}`,fontSize:12,background:t.inp,color:t.tx,textAlign:type==="number"?"right":"left"}}/>;
-  return <div onClick={start} title="Bấm để sửa" style={{cursor:"text",minHeight:18,borderRadius:4,...style}}>{display!==undefined?display:(value!==""&&value!=null?value:<span style={{color:t.dm}}>{placeholder||"—"}</span>)}</div>;
+  return <div onClick={start} title="Bấm để sửa" style={{cursor:"text",minHeight:18,borderRadius:4,...(multi?{whiteSpace:"pre-line"}:{}),...style}}>{display!==undefined?display:(value!==""&&value!=null?value:<span style={{color:t.dm}}>{placeholder||"—"}</span>)}</div>;
 }
 
 function Main(){
@@ -308,7 +298,7 @@ function Main(){
     if(r.error){msg("⚠️ "+r.error);load(true);}else msg(`↩ Bỏ CK ${g.name}`);
   };
   const copyCK=g=>{
-    const lines=g.items.map(x=>`• ${x.tenSP||x.maSP}${x.soLuong>1?` ×${x.soLuong}`:""}: ¥${fmt(x.gia*x.soLuong)}`).join("\n");
+    const lines=g.items.map(x=>`• ${String(x.tenSP||x.maSP).split("\n").map(z=>z.trim()).filter(Boolean).join(", ")}${x.soLuong>1?` ×${x.soLuong}`:""}: ¥${fmt(x.gia*x.soLuong)}`).join("\n");
     const shipLine=g.ship>0?`\n🚚 Ship: ¥${fmt(g.ship)}`:"";
     copyText(`Đơn của c đã đặt rồi ạ 🛒\n\n${lines}${shipLine}\n\n💰 Tổng CK: ¥${fmt(g.total)}\n\n━━━━━━━━━━━━\n${BANK_OD}\n━━━━━━━━━━━━`);
     msg("📋 Đã copy tin nhắn CK "+g.name);
@@ -330,7 +320,7 @@ function Main(){
     <Modal open={mAdd} onClose={()=>setMAdd(false)} title="✏️ Thêm đơn" t={t}>
       {mAdd&&<OrderForm products={products} t={t} onClose={()=>setMAdd(false)} onSave={async d=>{
         const r=await POST({action:"add",...d});
-        if(r.error)msg("⚠️ "+r.error);else{msg(r.noCatalog?"✅ Đã thêm (⚠️ mã chưa có catalog)":"✅ Đã thêm đơn");load(true);}
+        if(r.error)msg("⚠️ "+r.error);else{msg("✅ Đã thêm đơn");load(true);}
       }}/>}
     </Modal>
     <Modal open={!!mEdit} onClose={()=>setMEdit(null)} title="✏️ Sửa đơn" t={t}>
@@ -408,13 +398,13 @@ function Main(){
                     {o.linkFb&&<a href={o.linkFb} target="_blank" rel="noreferrer" title="Mở FB" style={{textDecoration:"none",fontSize:11,flexShrink:0}}>🔗</a>}
                     {o.linkFb&&<button onClick={()=>{copyText(o.linkFb);msg("📋 Đã copy link FB");}} title="Copy link" style={{border:"none",background:"transparent",cursor:"pointer",fontSize:11,padding:0,flexShrink:0}}>📋</button>}
                   </div></td>
-                  <td style={{...td,fontWeight:800,color:t.ac,whiteSpace:"nowrap"}}>{ec("maSP",{upper:true,suggest:products})}</td>
+                  <td style={{...td,fontWeight:800,color:t.ac,whiteSpace:"nowrap"}}>{ec("maSP",{upper:true,multi:true})}</td>
                   <td style={{...td,whiteSpace:"nowrap"}}><div style={{display:"flex",alignItems:"center",gap:4}}>
-                    <div style={{fontWeight:700,minWidth:50}}>{ec("maDon",{placeholder:"+ mã đơn"})}</div>
+                    <div style={{fontWeight:700,minWidth:50}}>{ec("maDon",{multi:true,placeholder:"+ mã đơn"})}</div>
                     {o.maDon&&<button onClick={()=>{copyText(o.maDon);msg("📋 Đã copy mã đơn "+o.maDon);}} title="Copy mã đơn" style={{border:"none",background:"transparent",cursor:"pointer",fontSize:11,padding:0,flexShrink:0}}>📋</button>}
                   </div></td>
                   <td style={{...td,whiteSpace:"nowrap",color:t.dm,fontSize:11}}>{ec("ngayTao")}</td>
-                  <td style={{...td,maxWidth:180}} title={o.tenSP}>{ec("tenSP",{style:cut})}</td>
+                  <td style={{...td,maxWidth:200,fontSize:11.5}}>{ec("tenSP",{multi:true})}</td>
                   <td style={num}>{ec("soLuong",{type:"number"})}</td>
                   <td style={num}>{ec("gia",{type:"number",display:"¥"+fmt(o.gia)})}</td>
                   <td style={{...num,color:t.dm}}>{ec("ship",{type:"number",display:o.ship>0?"¥"+fmt(o.ship):"—"})}</td>

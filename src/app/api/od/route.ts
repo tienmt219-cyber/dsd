@@ -102,6 +102,7 @@ export async function POST(request: NextRequest) {
             soLuong: Math.max(1, Number(it?.soLuong) || 1),
             // giá nhập tay (mã lẻ / giá riêng); bỏ trống → lấy giá Catalog
             gia: it?.gia !== undefined && it?.gia !== null && it?.gia !== "" ? Math.max(0, Number(it.gia) || 0) : null,
+            tenSP: it?.tenSP !== undefined && String(it.tenSP).trim() !== "" ? String(it.tenSP).trim() : null,
           }))
           .filter((it) => it.maSP);
         if (!items.length) return json({ error: "Thiếu mã SP" });
@@ -122,7 +123,7 @@ export async function POST(request: NextRequest) {
               linkFb,
               maDon,
               maSP: it.maSP,
-              tenSP: p?.tenSP ?? "",
+              tenSP: it.tenSP ?? p?.tenSP ?? "",
               gia: it.gia ?? p?.gia ?? 0,
               giaGoc: p?.giaGoc ?? 0,
               ship: i === 0 ? ship : 0,
