@@ -22,6 +22,25 @@ async function getUser(request: NextRequest): Promise<User | null> {
   return st ? { role: "staff", name: st.name } : null;
 }
 
+// chi tiết đơn: [{sp, gia, sl}] → lưu JSON + gộp maSP/tenSP nhiều dòng, gia = tổng tiền hàng
+type Line = { sp: string; ten: string; gia: number; sl: number };
+async function buildLines(raw: unknown) {
+  const arr = (Array.isArray(raw) ? raw : []) as Record<string, unknown>[];
+  const lines: Line[] = arr
+    .map((x) => ({ sp: String(x?.sp ?? "").trim().toUpperCase(), ten: "", gia: Math.max(0, Number(x?.gia) || 0), sl: Math.max(1, Number(x?.sl) || 1) }))
+    .filter((x) => x.sp);
+  if (!lines.length) return null;
+  const prods = await prisma3.odProduct.findMany({ where: { maSP: { in: lines.map((l) => l.sp) } } });
+  for (const l of lines) l.ten = prods.find((p) => p.maSP === l.sp)?.tenSP ?? "";
+  return {
+    chiTiet: JSON.stringify(lines),
+    maSP: lines.map((l) => l.sp).join("\n"),
+    tenSP: lines.some((l) => l.ten) ? lines.map((l) => l.ten).join("\n") : "",
+    gia: lines.reduce((s, l) => s + l.gia * l.sl, 0),
+    soLuong: 1,
+  };
+}
+
 async function log(user: User, action: string, orderId = 0, detail = "") {
   try {
     await prisma3.odLog.create({ data: { at: nowJST(), staff: user.name, action, orderId, detail } });
@@ -93,6 +112,23 @@ export async function POST(request: NextRequest) {
         // giỏ hàng: items[] nhiều SP cho 1 khách · ship tính 1 lần/giỏ (gắn món đầu)
         const tenKhach = String(body.tenKhach ?? "").trim();
         if (!tenKhach) return json({ error: "Thiếu tên khách" });
+        if (Array.isArray(body.lines)) {
+          // 1 đơn = 1 dòng, chi tiết nhiều sản phẩm
+          const L = await buildLines(body.lines);
+          if (!L) return json({ error: "Thiếu sản phẩm" });
+          const trangThai = ST.includes(String(body.trangThai)) ? String(body.trangThai) : "Chưa đặt";
+          const maDon = String(body.maDon ?? "").trim();
+          const o = await prisma3.odOrder.create({
+            data: {
+              ...L, maDon, tenKhach, linkFb: String(body.linkFb ?? "").trim(),
+              ship: Math.max(0, Number(body.ship ?? 0) || 0), trangThai, paid: false,
+              note: String(body.note ?? "").trim(), ngayTao: today, giaGoc: 0,
+              createdBy: user.name, datBy: trangThai === "Đã đặt" ? user.name : "",
+            },
+          });
+          await log(user, "Tạo đơn", o.id, `${maDon ? maDon.replace(/\n/g, ", ") + " · " : ""}${tenKhach} · ${L.maSP.replace(/\n/g, ", ")}`);
+          return json({ success: true, orders: [o] });
+        }
         const rawItems = Array.isArray(body.items) && body.items.length
           ? (body.items as Record<string, unknown>[])
           : [{ maSP: body.maSP, soLuong: body.soLuong }];
@@ -166,6 +202,13 @@ export async function POST(request: NextRequest) {
           if (data.trangThai === "Chưa đặt") { data.paid = false; data.datBy = ""; } // lùi về chưa đặt thì bỏ CK
         }
         if (body.paid !== undefined) data.paid = Boolean(body.paid);
+        if (Array.isArray(body.lines)) {
+          const L = await buildLines(body.lines);
+          if (!L) return json({ error: "Thiếu sản phẩm" });
+          Object.assign(data, L);
+        } else if (body.maSP !== undefined || body.gia !== undefined || body.soLuong !== undefined) {
+          data.chiTiet = ""; // sửa tay mã/giá/SL ngoài bảng chi tiết → bỏ chi tiết cũ cho khỏi lệch
+        }
         const before = await prisma3.odOrder.findUnique({ where: { id } });
         if (!before) return json({ error: "Đơn không tồn tại" });
         if (data.trangThai === "Đã đặt" && before.trangThai !== "Đã đặt") data.datBy = user.name;
@@ -173,7 +216,7 @@ export async function POST(request: NextRequest) {
         const ref = `${before.maDon ? before.maDon + " · " : ""}${before.tenKhach} · ${before.maSP}`;
         if (data.trangThai !== undefined && data.trangThai !== before.trangThai) await log(user, String(data.trangThai) === "Đã đặt" ? "Đặt hàng" : "Về Chưa đặt", id, ref);
         if (data.paid !== undefined && data.trangThai === undefined && data.paid !== before.paid) await log(user, data.paid ? "Đánh dấu CK" : "Bỏ CK", id, ref);
-        const edited = ["maDon", "tenKhach", "linkFb", "maSP", "soLuong", "ship", "note", "tenSP", "gia", "ngayTao"].filter((k) => body[k] !== undefined);
+        const edited = ["maDon", "tenKhach", "linkFb", "maSP", "soLuong", "ship", "note", "tenSP", "gia", "ngayTao", "lines"].filter((k) => body[k] !== undefined);
         if (edited.length) await log(user, "Sửa đơn", id, `${ref} · ${edited.join(", ")}`);
         return json({ success: true });
       }

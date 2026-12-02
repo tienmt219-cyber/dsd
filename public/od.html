@@ -84,64 +84,78 @@ function Login({onOk}){
   </div>;
 }
 
+const parseCT=o=>{try{const L=JSON.parse(o&&o.chiTiet||"");return Array.isArray(L)&&L.length?L:null;}catch(e){return null;}};
+
 function OrderForm({order,products,onSave,onClose,t}){
-  // 1 đơn = 1 dòng: Mã đơn / Mã SP / Tên SP nhập nhiều dòng trong 1 ô · Giá = giá tổng
+  // 1 đơn = 1 dòng · chi tiết: bảng Sản phẩm | Giá | SL | Tổng tiền
   const norm=s=>String(s||"").trim().toUpperCase();
-  const o=order||{};
-  const [d,setD]=useState({maDon:o.maDon||"",tenKhach:o.tenKhach||"",linkFb:o.linkFb||"",maSP:o.maSP||"",tenSP:o.tenSP||"",gia:order?o.gia:"",soLuong:o.soLuong||1,ship:order?o.ship:600,note:o.note||"",trangThai:o.trangThai||"Chưa đặt"});
-  const [busy,setBusy]=useState(false);const maRef=useRef(null);
-  const inp={width:"100%",padding:"10px 12px",borderRadius:10,border:`1.5px solid ${t.bd}`,fontSize:14,background:t.inp,color:t.tx};
-  const ta={...inp,resize:"vertical",lineHeight:1.45,fontFamily:"inherit"};
-  const lb={fontSize:11,color:t.dm,fontWeight:600,marginBottom:4,display:"block"};
-  const rows=v=>Math.max(2,String(v||"").split("\n").length);
   const findP=ma=>products.find(x=>norm(x.maSP)===norm(ma));
-  const lines=String(d.maSP||"").split("\n").map(x=>x.trim()).filter(Boolean);
-  const info=lines.map(m=>({m,p:findP(m)}));
-  const catSum=info.reduce((s,x)=>s+(x.p?x.p.gia:0),0);const nLe=info.filter(x=>!x.p).length;
-  const last=String(d.maSP||"").split("\n").pop().trim().toUpperCase();
-  const sug=last?products.filter(p=>norm(p.maSP)!==last&&(norm(p.maSP).includes(last)||norm(p.tenSP).includes(last))).slice(0,6):[];
-  const pickSug=m=>{const L=String(d.maSP||"").split("\n");L[L.length-1]=m;setD(x=>({...x,maSP:L.join("\n")+"\n"}));setTimeout(()=>maRef.current&&maRef.current.focus(),0);};
-  const fillCat=()=>setD(x=>({...x,tenSP:info.map(i=>i.p?(i.p.tenSP||i.m):"").join("\n").replace(/\n+$/,""),gia:catSum}));
-  const tot=(Number(d.gia)||0)*Math.max(1,Number(d.soLuong)||1)+Math.max(0,Number(d.ship)||0);
+  const o=order||{};
+  const initLines=()=>{
+    if(!order)return [{sp:"",gia:"",sl:1}];
+    const ct=parseCT(order);if(ct)return ct.map(l=>({sp:l.sp,gia:l.gia,sl:l.sl}));
+    const codes=String(order.maSP||"").split("\n").map(x=>x.trim()).filter(Boolean);
+    if(codes.length<=1)return [{sp:codes[0]||"",gia:order.gia,sl:order.soLuong||1}];
+    return codes.map((c,i)=>{const p=findP(c);return {sp:c,gia:p?p.gia:(i===0?order.gia:""),sl:1};});
+  };
+  const legacy=!!order&&!parseCT(order)&&String(order.maSP||"").includes("\n");
+  const [d,setD]=useState({maDon:o.maDon||"",tenKhach:o.tenKhach||"",linkFb:o.linkFb||"",ship:order?o.ship:600,note:o.note||"",trangThai:o.trangThai||"Chưa đặt"});
+  const [lines,setLines]=useState(initLines);
+  const [busy,setBusy]=useState(false);
+  const inp={width:"100%",padding:"10px 12px",borderRadius:10,border:`1.5px solid ${t.bd}`,fontSize:14,background:t.inp,color:t.tx};
+  const cell={...inp,padding:"9px 8px"};
+  const lb={fontSize:11,color:t.dm,fontWeight:600,marginBottom:4,display:"block"};
+  const setL=(i,k,v)=>setLines(prev=>prev.map((l,j)=>j===i?{...l,[k]:v}:l));
+  const setSP=(i,v)=>setLines(prev=>prev.map((l,j)=>{if(j!==i)return l;const p=findP(v);return {...l,sp:v,gia:p?p.gia:l.gia};}));
+  const lt=l=>(Number(l.gia)||0)*Math.max(1,Number(l.sl)||1);
+  const good=lines.filter(l=>String(l.sp).trim());
+  const tienHang=good.reduce((s,l)=>s+lt(l),0);
+  const ship=Math.max(0,Number(d.ship)||0);
   const save=async()=>{
     if(!d.tenKhach.trim())return alert("Thiếu tên khách!");
-    if(!lines.length)return alert("Thiếu mã SP!");
-    if(!(Number(d.gia)>0)&&!confirm("Giá đang ¥0 — vẫn lưu?"))return;
+    if(!good.length)return alert("Thiếu sản phẩm!");
+    const zero=good.filter(l=>!(Number(l.gia)>0)).map(l=>l.sp);
+    if(zero.length&&!confirm(`${zero.join(", ")} đang giá ¥0 — vẫn lưu?`))return;
     if(busy)return;setBusy(true);
-    const clean=v=>String(v||"").split("\n").map(x=>x.trim()).filter(Boolean).join("\n");
-    const base={maDon:clean(d.maDon),tenKhach:d.tenKhach.trim(),linkFb:d.linkFb.trim(),note:d.note,trangThai:d.trangThai,ship:Math.max(0,Number(d.ship)||0)};
-    const maSP=lines.map(x=>x.toUpperCase()).join("\n"),tenSP=String(d.tenSP||"").replace(/\s+$/,""),gia=Math.max(0,Number(d.gia)||0);
-    if(order)await onSave({...base,maSP,tenSP,gia,soLuong:Math.max(1,Number(d.soLuong)||1)});
-    else await onSave({...base,items:[{maSP,tenSP,gia,soLuong:1}]});
+    const maDon=String(d.maDon||"").split("\n").map(x=>x.trim()).filter(Boolean).join("\n");
+    await onSave({maDon,tenKhach:d.tenKhach.trim(),linkFb:d.linkFb.trim(),note:d.note,trangThai:d.trangThai,ship,
+      lines:good.map(l=>({sp:String(l.sp).trim().toUpperCase(),gia:Math.max(0,Number(l.gia)||0),sl:Math.max(1,Number(l.sl)||1)}))});
     setBusy(false);onClose();
   };
+  const H=({w,children,right})=><div style={{flex:w,minWidth:0,fontSize:10.5,fontWeight:700,color:t.dm,textAlign:right?"right":"left",paddingLeft:2}}>{children}</div>;
   return <div>
-    <div style={{marginBottom:10}}><label style={lb}>Mã đơn <span style={{fontWeight:400}}>(mỗi dòng 1 mã)</span></label><textarea value={d.maDon} onChange={e=>setD({...d,maDon:e.target.value})} rows={rows(d.maDon)} style={ta} placeholder={"OD1128-01\nOD1128-02"}/></div>
+    <div style={{marginBottom:10}}><label style={lb}>Mã đơn <span style={{fontWeight:400}}>(mỗi dòng 1 mã)</span></label><textarea value={d.maDon} onChange={e=>setD({...d,maDon:e.target.value})} rows={Math.max(1,d.maDon.split("\n").length)} style={{...inp,resize:"vertical",lineHeight:1.45,fontFamily:"inherit"}} placeholder="OD1128-01"/></div>
     <div style={{marginBottom:10}}><label style={lb}>Tên khách *</label><input value={d.tenKhach} onChange={e=>setD({...d,tenKhach:e.target.value})} style={inp}/></div>
-    <div style={{marginBottom:10}}><label style={lb}>Link FB</label>
+    <div style={{marginBottom:12}}><label style={lb}>Link FB</label>
       <div style={{display:"flex",gap:6}}>
         <input value={d.linkFb} onChange={e=>setD({...d,linkFb:e.target.value})} style={{...inp,flex:1}} placeholder="https://facebook.com/..."/>
         <button onClick={async()=>{try{const s=await navigator.clipboard.readText();if(s&&s.includes("facebook"))setD(x=>({...x,linkFb:s.trim()}));}catch{}}} style={{padding:"0 12px",borderRadius:10,border:`1.5px solid ${t.bd}`,background:t.sf,cursor:"pointer",fontSize:13}}>📋</button>
       </div>
     </div>
-    <div style={{display:"flex",gap:8,marginBottom:4}}>
-      <div style={{flex:1,minWidth:0}}><label style={lb}>Mã SP * <span style={{fontWeight:400}}>(mỗi dòng 1 mã)</span></label>
-        <textarea ref={maRef} value={d.maSP} onChange={e=>setD({...d,maSP:e.target.value.toUpperCase()})} rows={rows(d.maSP)} style={ta} placeholder={"AK01\nQJ02"} autoCapitalize="characters" autoComplete="off"/></div>
-      <div style={{flex:1.3,minWidth:0}}><label style={lb}>Tên SP <span style={{fontWeight:400}}>(tuỳ chọn)</span></label>
-        <textarea value={d.tenSP} onChange={e=>setD({...d,tenSP:e.target.value})} rows={Math.max(rows(d.tenSP),rows(d.maSP))} style={ta}/></div>
-    </div>
-    {sug.length>0&&<div style={{display:"flex",gap:4,flexWrap:"wrap",marginBottom:6}}>
-      {sug.map(p=><button key={p.id} onMouseDown={e=>e.preventDefault()} onClick={()=>pickSug(p.maSP)} style={{padding:"5px 8px",borderRadius:8,border:`1.5px solid ${t.ac}`,background:t.ab,color:t.ac,fontSize:12,fontWeight:700,cursor:"pointer"}}>{p.maSP} <span style={{fontWeight:400,color:t.dm}}>{p.tenSP} ¥{fmt(p.gia)}</span></button>)}
-    </div>}
-    {info.length>0&&<div style={{background:t.bg,borderRadius:8,padding:"6px 10px",marginBottom:8,fontSize:11.5}}>
-      {info.map((x,i)=><div key={i} style={{color:x.p?"#065F46":"#92400E"}}>{x.p?`✓ ${x.m} · ${x.p.tenSP||""} · ¥${fmt(x.p.gia)}`:`• ${x.m} · mã lẻ`}</div>)}
-      {catSum>0&&<button onClick={fillCat} style={{marginTop:5,padding:"4px 9px",borderRadius:8,border:"none",background:"#D1FAE5",color:"#065F46",fontSize:11,fontWeight:700,cursor:"pointer"}}>↙ Điền tên + giá theo Catalog (¥{fmt(catSum)}{nLe?` + ${nLe} mã lẻ chưa tính`:""})</button>}
-    </div>}
-    <div style={{display:"flex",gap:8,marginBottom:8,alignItems:"flex-end"}}>
-      <div style={{flex:1.3}}><label style={lb}>Giá tổng (¥)</label><input type="number" min="0" inputMode="numeric" value={d.gia} onChange={e=>setD({...d,gia:e.target.value})} style={inp}/></div>
-      {order&&<div style={{flex:0.7}}><label style={lb}>SL</label><input type="number" min="1" value={d.soLuong} onChange={e=>setD({...d,soLuong:e.target.value})} style={inp}/></div>}
-      <div style={{flex:1}}><label style={lb}>Ship (¥)</label><input type="number" min="0" inputMode="numeric" value={d.ship} onChange={e=>setD({...d,ship:e.target.value})} style={inp}/></div>
-      <div style={{flex:1,textAlign:"right"}}><div style={{fontSize:11,color:t.dm}}>Tổng CK</div><b style={{fontSize:16,color:"#D97706"}}>¥{fmt(tot)}</b></div>
+
+    <label style={lb}>🛒 Sản phẩm ({good.length})</label>
+    {legacy&&<div style={{fontSize:11,color:"#92400E",background:"#FEF3C7",borderRadius:8,padding:"5px 9px",marginBottom:6}}>Đơn cũ chưa có giá từng dòng — kiểm tra lại giá trước khi lưu</div>}
+    <div style={{border:`1px solid ${t.bd}`,borderRadius:12,padding:8,marginBottom:12}}>
+      <div style={{display:"flex",gap:5,marginBottom:4}}>
+        <H w={2}>Sản phẩm</H><H w={1.3}>Giá</H><H w={0.65}>SL</H><H w={1.2} right>Tổng tiền</H><div style={{width:26}}/>
+      </div>
+      {lines.map((l,i)=>{const p=findP(l.sp);return <div key={i} style={{marginBottom:6}}>
+        <div style={{display:"flex",gap:5,alignItems:"center"}}>
+          <div style={{flex:2,minWidth:0}}><MaInput value={l.sp} onChange={v=>setSP(i,v)} products={products} t={t} placeholder="Mã SP" style={cell}/></div>
+          <input type="number" min="0" inputMode="numeric" value={l.gia} onChange={e=>setL(i,"gia",e.target.value)} placeholder="¥" style={{...cell,flex:1.3,minWidth:0}}/>
+          <input type="number" min="1" inputMode="numeric" value={l.sl} onChange={e=>setL(i,"sl",e.target.value)} style={{...cell,flex:0.65,minWidth:0,textAlign:"center"}}/>
+          <div style={{flex:1.2,minWidth:0,textAlign:"right",fontWeight:800,color:"#D97706",fontSize:13}}>¥{fmt(lt(l))}</div>
+          <button onClick={()=>setLines(prev=>prev.length>1?prev.filter((_,j)=>j!==i):[{sp:"",gia:"",sl:1}])} style={{width:26,height:30,borderRadius:8,border:"none",background:"#FEE2E2",color:"#DC2626",cursor:"pointer",fontSize:12,flexShrink:0}}>✕</button>
+        </div>
+        {l.sp&&<div style={{fontSize:10.5,marginTop:2,paddingLeft:4,color:p?"#065F46":"#92400E"}}>{p?`✓ ${p.tenSP||p.maSP}`:"mã lẻ — nhập giá tay"}</div>}
+      </div>;})}
+      <button onClick={()=>setLines(prev=>[...prev,{sp:"",gia:"",sl:1}])} style={{width:"100%",padding:8,borderRadius:10,border:`1.5px dashed ${t.ac}`,background:"transparent",color:t.ac,fontSize:12,fontWeight:700,cursor:"pointer",marginTop:2}}>＋ Thêm dòng</button>
+      <div style={{borderTop:`1px dashed ${t.bd}`,marginTop:10,paddingTop:8}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:13,color:t.tx,marginBottom:6}}><span>Tổng tiền hàng</span><b>¥{fmt(tienHang)}</b></div>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:13,color:t.tx,marginBottom:6,gap:10}}><span>Tiền ship</span>
+          <input type="number" min="0" inputMode="numeric" value={d.ship} onChange={e=>setD({...d,ship:e.target.value})} style={{...cell,width:110,textAlign:"right"}}/></div>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",borderTop:`1px solid ${t.bd}`,paddingTop:7}}><b style={{fontSize:14,color:t.tx}}>Tổng CK</b><b style={{fontSize:18,color:"#D97706"}}>¥{fmt(tienHang+ship)}</b></div>
+      </div>
     </div>
 
     <div style={{marginBottom:10}}><label style={lb}>Ghi chú</label><input value={d.note} onChange={e=>setD({...d,note:e.target.value})} style={inp}/></div>
@@ -298,7 +312,7 @@ function Main(){
     if(r.error){msg("⚠️ "+r.error);load(true);}else msg(`↩ Bỏ CK ${g.name}`);
   };
   const copyCK=g=>{
-    const lines=g.items.map(x=>`• ${String(x.tenSP||x.maSP).split("\n").map(z=>z.trim()).filter(Boolean).join(", ")}${x.soLuong>1?` ×${x.soLuong}`:""}: ¥${fmt(x.gia*x.soLuong)}`).join("\n");
+    const lines=g.items.map(x=>{const ct=parseCT(x);if(ct)return ct.map(l=>`• ${l.sp}${l.ten?" "+l.ten:""}${l.sl>1?` ×${l.sl}`:""}: ¥${fmt(l.gia*l.sl)}`).join("\n");return `• ${String(x.tenSP||x.maSP).split("\n").map(z=>z.trim()).filter(Boolean).join(", ")}${x.soLuong>1?` ×${x.soLuong}`:""}: ¥${fmt(x.gia*x.soLuong)}`;}).join("\n");
     const shipLine=g.ship>0?`\n🚚 Ship: ¥${fmt(g.ship)}`:"";
     copyText(`Đơn của c đã đặt rồi ạ 🛒\n\n${lines}${shipLine}\n\n💰 Tổng CK: ¥${fmt(g.total)}\n\n━━━━━━━━━━━━\n${BANK_OD}\n━━━━━━━━━━━━`);
     msg("📋 Đã copy tin nhắn CK "+g.name);
@@ -398,15 +412,15 @@ function Main(){
                     {o.linkFb&&<a href={o.linkFb} target="_blank" rel="noreferrer" title="Mở FB" style={{textDecoration:"none",fontSize:11,flexShrink:0}}>🔗</a>}
                     {o.linkFb&&<button onClick={()=>{copyText(o.linkFb);msg("📋 Đã copy link FB");}} title="Copy link" style={{border:"none",background:"transparent",cursor:"pointer",fontSize:11,padding:0,flexShrink:0}}>📋</button>}
                   </div></td>
-                  <td style={{...td,fontWeight:800,color:t.ac,whiteSpace:"nowrap"}}>{ec("maSP",{upper:true,multi:true})}</td>
+                  <td style={{...td,fontWeight:800,color:t.ac,whiteSpace:"nowrap"}}>{parseCT(o)?<div onClick={()=>setMEdit(o)} title="Bấm để sửa" style={{cursor:"pointer",whiteSpace:"pre-line"}}>{parseCT(o).map(l=>l.sp+(l.sl>1?` ×${l.sl}`:"")).join("\n")}</div>:ec("maSP",{upper:true,multi:true})}</td>
                   <td style={{...td,whiteSpace:"nowrap"}}><div style={{display:"flex",alignItems:"center",gap:4}}>
                     <div style={{fontWeight:700,minWidth:50}}>{ec("maDon",{multi:true,placeholder:"+ mã đơn"})}</div>
                     {o.maDon&&<button onClick={()=>{copyText(o.maDon);msg("📋 Đã copy mã đơn "+o.maDon);}} title="Copy mã đơn" style={{border:"none",background:"transparent",cursor:"pointer",fontSize:11,padding:0,flexShrink:0}}>📋</button>}
                   </div></td>
                   <td style={{...td,whiteSpace:"nowrap",color:t.dm,fontSize:11}}>{ec("ngayTao")}</td>
                   <td style={{...td,maxWidth:200,fontSize:11.5}}>{ec("tenSP",{multi:true})}</td>
-                  <td style={num}>{ec("soLuong",{type:"number"})}</td>
-                  <td style={num}>{ec("gia",{type:"number",display:"¥"+fmt(o.gia)})}</td>
+                  <td style={num}>{parseCT(o)?<span onClick={()=>setMEdit(o)} style={{cursor:"pointer"}}>{parseCT(o).reduce((s,l)=>s+l.sl,0)}</span>:ec("soLuong",{type:"number"})}</td>
+                  <td style={num}>{parseCT(o)?<span onClick={()=>setMEdit(o)} style={{cursor:"pointer"}}>¥{fmt(o.gia)}</span>:ec("gia",{type:"number",display:"¥"+fmt(o.gia)})}</td>
                   <td style={{...num,color:t.dm}}>{ec("ship",{type:"number",display:o.ship>0?"¥"+fmt(o.ship):"—"})}</td>
                   <td style={{...num,fontWeight:800,color:"#D97706"}}>¥{fmt(o.gia*o.soLuong+(o.ship||0))}</td>
                   <td style={td}><select className="st-pill" value={o.trangThai} onChange={e=>setStatus(o,e.target.value)} style={{padding:"4px 6px",borderRadius:8,border:`1.5px solid ${STC[o.trangThai]}40`,background:STC[o.trangThai]+"15",color:STC[o.trangThai],fontSize:11,fontWeight:700,cursor:"pointer"}}>

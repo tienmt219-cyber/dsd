@@ -281,6 +281,7 @@ model OdOrder {
   ngayTao   String  @default("")
   createdBy String  @default("")
   datBy     String  @default("")
+  chiTiet   String  @default("")
   updatedAt DateTime @updatedAt
 }
 

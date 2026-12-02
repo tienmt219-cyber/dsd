@@ -20,6 +20,7 @@ add_col() { # table column ddl
 add_col OdOrder maDon "\"maDon\" TEXT NOT NULL DEFAULT ''"
 add_col OdOrder createdBy "\"createdBy\" TEXT NOT NULL DEFAULT ''"
 add_col OdOrder datBy "\"datBy\" TEXT NOT NULL DEFAULT ''"
+add_col OdOrder chiTiet "\"chiTiet\" TEXT NOT NULL DEFAULT ''"
 
 # bảng mới (chỉ tạo nếu chưa có)
 sqlite3 "$DB" 'CREATE TABLE IF NOT EXISTS "OdStaff" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "name" TEXT NOT NULL, "passHash" TEXT NOT NULL, "active" BOOLEAN NOT NULL DEFAULT true, "createdAt" TEXT NOT NULL DEFAULT '"''"');'
