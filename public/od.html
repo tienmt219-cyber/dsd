@@ -102,6 +102,9 @@ function Login({onOk}){
   </div>;
 }
 
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k)||"null");}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}},del(k){try{localStorage.removeItem(k);}catch(e){}}};
+const draftKey=order=>order?"od_draft_edit_"+order.id:"od_draft_add";
+const draftHas=x=>!!x&&!!(x.d&&(x.d.tenKhach||x.d.linkFb||x.d.maDon||x.d.note)||(x.lines||[]).some(l=>l.sp||l.gia));
 const parseCT=o=>{try{const L=JSON.parse(o&&o.chiTiet||"");return Array.isArray(L)&&L.length?L:null;}catch(e){return null;}};
 
 function OrderForm({order,products,onSave,onClose,t}){
@@ -117,8 +120,13 @@ function OrderForm({order,products,onSave,onClose,t}){
     return codes.map((c,i)=>{const p=findP(c);return {sp:c,gia:p?p.gia:(i===0?order.gia:""),sl:1};});
   };
   const legacy=!!order&&!parseCT(order)&&String(order.maSP||"").includes("\n");
-  const [d,setD]=useState({maDon:o.maDon||"",tenKhach:o.tenKhach||"",linkFb:o.linkFb||"",ship:order?o.ship:600,note:o.note||"",trangThai:o.trangThai||"Chưa đặt"});
-  const [lines,setLines]=useState(initLines);
+  const DK=draftKey(order);const saved=ls.get(DK);const hasDraft=draftHas(saved);
+  const [d,setD]=useState(()=>hasDraft&&saved.d?saved.d:{maDon:o.maDon||"",tenKhach:o.tenKhach||"",linkFb:o.linkFb||"",ship:order?o.ship:600,note:o.note||"",trangThai:o.trangThai||"Chưa đặt"});
+  const [lines,setLines]=useState(()=>hasDraft&&saved.lines?saved.lines:initLines());
+  const [fromDraft,setFromDraft]=useState(hasDraft);
+  // tự lưu nháp mỗi khi gõ — chuyển app (Mess) Safari tải lại trang vẫn còn
+  useEffect(()=>{const x={d,lines};if(draftHas(x))ls.set(DK,x);},[d,lines]);
+  const clearDraft=()=>{ls.del(DK);setFromDraft(false);setD({maDon:o.maDon||"",tenKhach:o.tenKhach||"",linkFb:o.linkFb||"",ship:order?o.ship:600,note:o.note||"",trangThai:o.trangThai||"Chưa đặt"});setLines(initLines());};
   const [busy,setBusy]=useState(false);
   const inp={width:"100%",padding:"10px 12px",borderRadius:10,border:`1.5px solid ${t.bd}`,fontSize:14,background:t.inp,color:t.tx};
   const cell={...inp,padding:"9px 8px"};
@@ -138,10 +146,14 @@ function OrderForm({order,products,onSave,onClose,t}){
     const maDon=String(d.maDon||"").split("\n").map(x=>x.trim()).filter(Boolean).join("\n");
     await onSave({maDon,tenKhach:d.tenKhach.trim(),linkFb:d.linkFb.trim(),note:d.note,trangThai:d.trangThai,ship,
       lines:good.map(l=>({sp:String(l.sp).trim().toUpperCase(),gia:Math.max(0,Number(l.gia)||0),sl:Math.max(1,Number(l.sl)||1)}))});
-    setBusy(false);onClose();
+    ls.del(DK);setBusy(false);onClose();
   };
   const H=({w,children,right})=><div style={{flex:w,minWidth:0,fontSize:10.5,fontWeight:700,color:t.dm,textAlign:right?"right":"left",paddingLeft:2}}>{children}</div>;
   return <div>
+    {fromDraft&&<div style={{display:"flex",alignItems:"center",gap:8,background:"#EEF2FF",color:"#3730A3",borderRadius:8,padding:"6px 10px",marginBottom:10,fontSize:12}}>
+      <span style={{flex:1}}>📝 Đang tiếp tục bản nháp chưa lưu</span>
+      <button onClick={()=>{if(confirm("Xoá nháp, nhập lại từ đầu?"))clearDraft();}} style={{border:"none",background:"#fff",color:"#DC2626",borderRadius:6,padding:"3px 8px",fontSize:11,fontWeight:700,cursor:"pointer"}}>Xoá nháp</button>
+    </div>}
     <div style={{marginBottom:10}}><label style={lb}>Mã đơn <span style={{fontWeight:400}}>(mỗi dòng 1 mã)</span></label><textarea value={d.maDon} onChange={e=>setD({...d,maDon:e.target.value})} rows={Math.max(1,d.maDon.split("\n").length)} style={{...inp,resize:"vertical",lineHeight:1.45,fontFamily:"inherit"}} placeholder="OD1128-01"/></div>
     <div style={{marginBottom:10}}><label style={lb}>Tên khách *</label><input value={d.tenKhach} onChange={e=>setD({...d,tenKhach:e.target.value})} style={inp}/></div>
     <div style={{marginBottom:12}}><label style={lb}>Link FB</label>
@@ -252,7 +264,8 @@ function Main(){
   const [dark,setDark]=useState(()=>{try{return localStorage.getItem("od_dark")==="1"}catch(e){return false}});
   const t=dark?DK:LT;
   const mob=typeof window!=="undefined"&&window.innerWidth<768;
-  const [tab,setTab]=useState("orders");
+  const [tab,setTab]=useState(()=>ls.get("od_tab")||"orders");
+  useEffect(()=>{ls.set("od_tab",tab);},[tab]);
   const [role,setRole]=useState("staff");const [me,setMe]=useState("");const [staff,setStaff]=useState([]);const [logs,setLogs]=useState([]);
   const [per,setPer]=useState("day");const [logWho,setLogWho]=useState("Tất cả");const [nsName,setNsName]=useState("");const [nsPass,setNsPass]=useState("");
   const [orders,setOrders]=useState([]);const [products,setProducts]=useState([]);const [bank,setBank]=useState("");
@@ -270,6 +283,14 @@ function Main(){
     setLastSync(new Date().toLocaleTimeString("vi-VN"));
   },[]);
   useEffect(()=>{load();const iv=setInterval(()=>load(true),45000);return()=>clearInterval(iv);},[load]);
+  // nhớ form đang mở → tải lại trang thì mở lại
+  useEffect(()=>{if(mAdd)ls.set("od_open","add");else if(mEdit)ls.set("od_open","edit:"+mEdit.id);else ls.del("od_open");},[mAdd,mEdit]);
+  const reopened=useRef(false);
+  useEffect(()=>{
+    if(reopened.current)return;const op=ls.get("od_open");
+    if(op==="add"||(!op&&draftHas(ls.get("od_draft_add")))){reopened.current=true;setMAdd(true);return;}
+    if(typeof op==="string"&&op.startsWith("edit:")&&orders.length){reopened.current=true;const o=orders.find(x=>String(x.id)===op.slice(5));if(o)setMEdit(o);}
+  },[orders]);
   const toggleDark=()=>{const v=!dark;setDark(v);try{localStorage.setItem("od_dark",v?"1":"0")}catch(e){}};
 
   // ── derived ──
