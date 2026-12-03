@@ -36,12 +36,14 @@ const { useState, useEffect, useMemo, useCallback, useRef } = React;
 
 const API = "/api/dreamteam";
 let API_KEY = localStorage.getItem("dt_api_key") || "";
-const BANK_DEFAULT = "🇯🇵 STK Nhật:\nNgân hàng: GMO あおぞらネット銀行 (ジ)\nChi nhánh: 法人営業部(101)(ホ)\nSTK: 2573738\nTên: ド ) キン\n\n🇻🇳 STK Việt Nam:\nNgân hàng: Techcombank\nSTK: 8109030991196\nTên: TRINH THI PHUONG\n\n💜 PayPay: 09030991196";
+const BANK_DEFAULT = "🇯🇵 STK Nhật:\nNgân hàng: 三菱UFJ銀行\nChi nhánh: 柏支店（かしわ）(454)\nSTK: 0509306\nTên: グエン　ダン　ティエン\n\n🇻🇳 STK Việt Nam:\nNgân hàng: TECHCOMBANK\nSTK: 8109030991196\nTên: TRINH THI PHUONG";
 const ST = ["CHƯA ĐẶT","Chờ hàng","Đang ship","Về kho","Đã gửi"];
 const SC = {"CHƯA ĐẶT":"#94A3B8","Chờ hàng":"#D97706","Đang ship":"#7C3AED","Về kho":"#0D9488","Đã gửi":"#16A34A","Đã xoá":"#DC2626"};
 // ★ Chi phí cố định/SP (JPY) — sửa ở đây khi thay đổi
 const SHIP_GZ = 100;  // Ship GZ→JP per item
-const BOSS_PER_ITEM = 80;  // ¥200/đơn ÷ ~2.5 món = ¥80/món
+const BOSS_PER_ORDER = 200;  // ¥200/khách (mỗi khách = 1 đơn BOSS)
+const PACK_PER_ORDER = 200;  // tiền công đóng gói ¥200/đơn
+const FIXED_MONTHLY = 70000; // chi phí cố định/tháng: thuê thẻ 5man + lưu kho 2man
 const SIZES = ["S","M","L","XL","2XL","3XL","FZ","35","36","37","38","39","40"];
 const COLORS = ["ĐEN","TRẮNG","NÂU","HỒNG","XÁM","XANH THAN","XANH NHẠT","BE","ĐỎ","TÍM","VÀNG"];
 const fmt = n => Number(n||0).toLocaleString("vi-VN");
@@ -391,7 +393,7 @@ function AddForm({orders,catalog,addrs,surplusData,safePost,onAdd,t}){
     </div>
 
     <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:4}}>
-      <div><label style={{fontSize:11,color:t.dm,fontWeight:600,marginBottom:4,display:"block"}}>Mã SP *</label><input value={d.ma} onChange={onMaChange} style={inp}/></div>
+      <div><label style={{fontSize:11,color:t.dm,fontWeight:600,marginBottom:4,display:"block"}}>Mã SP *</label><input value={d.ma} onChange={onMaChange} list="maList" style={inp}/><datalist id="maList">{[...new Set(catalog.map(c=>norm(c["Mã SP"])).filter(Boolean))].map(m=>{const c=catalog.find(x=>norm(x["Mã SP"])===m);return <option key={m} value={m}>{c&&c["Tên SP"]?c["Tên SP"]:""}</option>;})}</datalist></div>
       <div><label style={{fontSize:11,color:t.dm,fontWeight:600,marginBottom:4,display:"block"}}>Tên SP {catMatch&&<span style={{color:"#0D9488"}}>✓</span>}</label><input value={d.sp} onChange={e=>setD({...d,sp:e.target.value})} style={inp}/></div>
     </div>
     {d.ma&&!catMatch&&<div style={{background:"#FEF3C7",borderRadius:8,padding:"6px 10px",marginBottom:8,fontSize:11,color:"#92400E"}}>⚠️ Mã "{d.ma}" chưa có CATALOG</div>}
@@ -399,7 +401,7 @@ function AddForm({orders,catalog,addrs,surplusData,safePost,onAdd,t}){
     {catMatch&&<div style={{background:"#F0FDF4",borderRadius:8,padding:"6px 10px",marginBottom:8,fontSize:11,color:"#065F46"}}>✅ {catMatch["Tên SP"]} — ¥{fmt(catMatch["Giá bán"])}</div>}
     {surplusMatch&&<div style={{background:"#D1FAE5",borderRadius:8,padding:"6px 10px",marginBottom:8,fontSize:11,color:"#065F46",fontWeight:600}}>📦 Có hàng dư: {surplusMatch.ma} {surplusMatch.sz} {surplusMatch.cl} × {surplusMatch.sl} [{surplusMatch.tt}] → auto {surplusMatch.tt}!</div>}
     <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr 1fr",gap:8,marginBottom:10}}>
-      <div><label style={{fontSize:11,color:t.dm,fontWeight:600,marginBottom:4,display:"block"}}>Size</label><select value={d.sz} onChange={e=>setD({...d,sz:e.target.value})} style={inp}>{SIZES.map(s=><option key={s}>{s}</option>)}</select></div>
+      <div><label style={{fontSize:11,color:t.dm,fontWeight:600,marginBottom:4,display:"block"}}>Size</label><input value={d.sz} onChange={e=>setD({...d,sz:e.target.value})} placeholder="S, M, L, 38..." list="sizeList" style={inp}/><datalist id="sizeList">{SIZES.map(s=><option key={s} value={s}/>)}</datalist></div>
       <div><label style={{fontSize:11,color:t.dm,fontWeight:600,marginBottom:4,display:"block"}}>Màu</label><input value={d.cl} onChange={e=>setD({...d,cl:e.target.value})} style={inp}/></div>
       <div><label style={{fontSize:11,color:t.dm,fontWeight:600,marginBottom:4,display:"block"}}>SL</label><input value={d.sl} onChange={e=>setD({...d,sl:e.target.value})} type="number" style={inp}/></div>
       <div><label style={{fontSize:11,color:t.dm,fontWeight:600,marginBottom:4,display:"block"}}>Giá ¥</label><input value={d.gia} onChange={e=>setD({...d,gia:e.target.value})} type="number" style={inp}/></div>
@@ -741,18 +743,22 @@ function App(){
   const stats=useMemo(()=>{
     const norm=v=>String(v||"").replace(/\.0$/,"").trim().toUpperCase();
     const allValid=orders.filter(x=>x["TRẠNG THÁI"]!=="Đã xoá"&&x["TRẠNG THÁI"]!=="Lưu trữ");
+    // ★ Tiền (DT + Lãi): tính cả đơn Lưu trữ — chỉ loại Đã xoá (bùng hàng)
+    const allMoney=orders.filter(x=>x["TRẠNG THÁI"]!=="Đã xoá");
     const byS={};ST.forEach(s=>byS[s]=0);
     allValid.forEach(x=>byS[x["TRẠNG THÁI"]]=(byS[x["TRẠNG THÁI"]]||0)+1);
-    // Doanh thu từ tất cả
-    const rev=allValid.reduce((s,x)=>s+(Number(x["Giá sp"])||0)*Number(x["Số lượng"]||0),0);
-    // ★ Lợi nhuận THỰC: trừ giá nhập + ship GZ + BOSS
-    const profit=allValid.reduce((s,x)=>{
+    // Doanh thu từ tất cả (kể cả Lưu trữ)
+    const rev=allMoney.reduce((s,x)=>s+(Number(x["Giá sp"])||0)*Number(x["Số lượng"]||0),0);
+    // ★ Lợi nhuận: khách trả trước khi OD — tính trên tất cả đơn theo ngày đặt. Trừ giá nhập + ship GZ/món, BOSS + đóng gói/khách, chi phí cố định 7man/tháng
+    const bossCust=[...new Set(allMoney.map(x=>String(x["Tên khách"]||"").trim()+"|"+String(x["Link fb"]||"").trim()).filter(k=>k!=="|"))].length;
+    const odMonths=[...new Set(allMoney.map(x=>String(x["NGÀY OD"]||"").slice(0,7)).filter(Boolean))].length;
+    const profit=allMoney.reduce((s,x)=>{
       const cat=catalog.find(c=>norm(c["Mã SP"])===norm(x["Mã SP"]));
       const nhap=cat?Number(cat["Giá nhập"]||0):0;
       const qty=Number(x["Số lượng"]||0);
-      const cost=(nhap+SHIP_GZ+BOSS_PER_ITEM)*qty;
+      const cost=(nhap+SHIP_GZ)*qty;
       return s+(Number(x["Giá sp"])||0)*qty-cost;
-    },0);
+    },0)-(BOSS_PER_ORDER+PACK_PER_ORDER)*bossCust-FIXED_MONTHLY*odMonths;
     const cust=[...new Set(allValid.map(x=>x["Tên khách"]))].length;
     const overdue=allValid.filter(x=>{if(["Đã gửi","Về kho"].includes(x["TRẠNG THÁI"]))return false;const d=String(x["NGÀY OD"]||"").slice(0,10);return d&&daysAgo(d)>21;}).length;
     const byDate={};allValid.forEach(x=>{const d=String(x["NGÀY OD"]||"").slice(0,10);if(d)byDate[d]=(byDate[d]||0)+(Number(x["Giá sp"])||0)*Number(x["Số lượng"]||0);});
@@ -1006,9 +1012,9 @@ function App(){
           {(()=>{
             const norm=v=>String(v||"").replace(/\.0$/,"").trim().toUpperCase();
             const now=new Date();const todayStr=now.toISOString().slice(0,10);
-            const weekAgo=new Date(now-7*86400000).toISOString().slice(0,10);
-            const monthAgo=new Date(now-30*86400000).toISOString().slice(0,10);
-            const allValid=orders.filter(x=>x["TRẠNG THÁI"]!=="Đã xoá"&&x["TRẠNG THÁI"]!=="Lưu trữ");
+            const weekAgo=new Date(now-((now.getDay()+6)%7)*86400000).toISOString().slice(0,10);// từ thứ 2 tuần này
+            const monthAgo=todayStr.slice(0,8)+"01";// từ mùng 1 tháng này
+            const allValid=orders.filter(x=>x["TRẠNG THÁI"]!=="Đã xoá");// ★ tính cả Lưu trữ vào DT/Lãi, chỉ loại Đã xoá
             const periodOrders=dashPeriod==="all"?allValid:allValid.filter(o=>{
               const d=String(o["NGÀY OD"]||"").slice(0,10);if(!d)return false;
               if(dashPeriod==="today")return d===todayStr;
@@ -1017,18 +1023,33 @@ function App(){
               return true;
             });
             const pRev=periodOrders.reduce((s,x)=>s+(Number(x["Giá sp"])||0)*Number(x["Số lượng"]||0),0);
+            // ★ Đơn = số đơn ĐÃ XUẤT KHO (khách có món 📮SENT trong kỳ, gom tên+FB — 1 khách = 1 đơn BOSS)
+            const sentDate=x=>{const m=(x._note||"").match(/📮SENT\s*(\d{4}-\d{2}-\d{2})/);return m?m[1]:"";};
+            const pShippedOrders=[...new Set(allValid.filter(x=>{
+              if(x["TRẠNG THÁI"]!=="Đã gửi")return false;
+              const d=sentDate(x);
+              if(dashPeriod==="all")return true;
+              if(!d)return false;
+              if(dashPeriod==="today")return d===todayStr;
+              if(dashPeriod==="week")return d>=weekAgo;
+              if(dashPeriod==="month")return d>=monthAgo;
+              return true;
+            }).map(x=>String(x["Tên khách"]||"").trim()+"|"+String(x["Link fb"]||"").trim()).filter(k=>k!=="|"))].length;
+            // ★ Lãi theo ngày đặt — khách trả tiền trước khi OD
+            const pBossCust=[...new Set(periodOrders.map(x=>String(x["Tên khách"]||"").trim()+"|"+String(x["Link fb"]||"").trim()).filter(k=>k!=="|"))].length;
+            const pFixed=dashPeriod==="today"?Math.round(FIXED_MONTHLY/30):dashPeriod==="week"?Math.round(FIXED_MONTHLY*7/30):dashPeriod==="month"?FIXED_MONTHLY:FIXED_MONTHLY*[...new Set(periodOrders.map(x=>String(x["NGÀY OD"]||"").slice(0,7)).filter(Boolean))].length;
             const pProfit=periodOrders.reduce((s,x)=>{
               const cat=catalog.find(c=>norm(c["Mã SP"])===norm(x["Mã SP"]));
               const nhap=cat?Number(cat["Giá nhập"]||0):0;
               const qty=Number(x["Số lượng"]||0);
-              return s+(Number(x["Giá sp"])||0)*qty-(nhap+SHIP_GZ+BOSS_PER_ITEM)*qty;
-            },0);
+              return s+(Number(x["Giá sp"])||0)*qty-(nhap+SHIP_GZ)*qty;
+            },0)-(BOSS_PER_ORDER+PACK_PER_ORDER)*pBossCust-pFixed;
             const pCust=[...new Set(periodOrders.map(x=>x["Tên khách"]))].length;
             const pSent=periodOrders.filter(x=>x["TRẠNG THÁI"]==="Đã gửi").length;
             const pDebt=periodOrders.filter(x=>x["TRẠNG THÁI"]==="Đã gửi"&&!(x._note||"").includes("💰CK")).reduce((s,x)=>s+(Number(x["Giá sp"])||0)*Number(x["Số lượng"]||0),0);
             return <>
           <div style={{display:"grid",gridTemplateColumns:mob?"repeat(2,1fr)":"repeat(5,1fr)",gap:8,marginBottom:14}}>
-            {[{l:"Đơn",v:periodOrders.length,c:t.ac},{l:"Khách",v:pCust,c:t.pk},{l:"Doanh thu",v:`¥${fmt(pRev)}`,c:"#D97706"},{l:"Lãi",v:pProfit>0?`¥${fmt(pProfit)}`:"—",c:"#16A34A"},{l:"Đã gửi",v:pSent,c:"#0D9488"}].map((s,i)=>
+            {[{l:"Đơn xuất kho",v:pShippedOrders,c:t.ac},{l:"Khách",v:pCust,c:t.pk},{l:"Doanh thu",v:`¥${fmt(pRev)}`,c:"#D97706"},{l:"Lãi",v:pProfit>0?`¥${fmt(pProfit)}`:"—",c:"#16A34A"},{l:"Đã gửi",v:pSent,c:"#0D9488"}].map((s,i)=>
               <div key={i} style={{background:t.sf,borderRadius:12,padding:"12px 10px",border:`1px solid ${t.bd}`}}>
                 <div style={{fontSize:9,color:s.c,fontWeight:700,textTransform:"uppercase",marginBottom:3}}>{s.l}</div>
                 <div style={{fontSize:mob?14:18,fontWeight:800,color:s.c}}>{s.v}</div>
@@ -1060,6 +1081,48 @@ function App(){
               </div>;})}
             </div>
           </div>
+          {(()=>{
+            const norm=v=>String(v||"").replace(/\.0$/,"").trim().toUpperCase();
+            const allValid=orders.filter(x=>x["TRẠNG THÁI"]!=="Đã xoá");// ★ tính cả Lưu trữ, chỉ loại Đã xoá
+            // Doanh thu theo tháng đặt
+            const revM={};
+            allValid.forEach(x=>{const m=String(x["NGÀY OD"]||"").slice(0,7);if(!m)return;revM[m]=(revM[m]||0)+(Number(x["Giá sp"])||0)*Number(x["Số lượng"]||0);});
+            // Lãi theo tháng đặt — khách trả trước khi OD
+            const profM={};const bossM={};
+            allValid.forEach(x=>{
+              const m=String(x["NGÀY OD"]||"").slice(0,7);if(!m)return;
+              const cat=catalog.find(c=>norm(c["Mã SP"])===norm(x["Mã SP"]));
+              const nhap=cat?Number(cat["Giá nhập"]||0):0;
+              const qty=Number(x["Số lượng"]||0);
+              profM[m]=(profM[m]||0)+(Number(x["Giá sp"])||0)*qty-(nhap+SHIP_GZ)*qty;
+              const ck=String(x["Tên khách"]||"").trim()+"|"+String(x["Link fb"]||"").trim();
+              if(ck!=="|"){if(!bossM[m])bossM[m]=new Set();bossM[m].add(ck);}
+            });
+            Object.keys(profM).forEach(m=>{profM[m]-=(BOSS_PER_ORDER+PACK_PER_ORDER)*(bossM[m]?bossM[m].size:0)+FIXED_MONTHLY;});
+            const months=[...new Set([...Object.keys(revM),...Object.keys(profM)])].sort().slice(-12);
+            if(!months.length)return null;
+            const maxV=Math.max(...months.map(m=>Math.max(revM[m]||0,profM[m]||0)),1);
+            return <div style={{background:t.sf,borderRadius:12,border:`1px solid ${t.bd}`,padding:14,marginBottom:10}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
+                <div style={{fontSize:12,fontWeight:700,color:t.tx}}>📊 Doanh thu & Lãi theo tháng</div>
+                <div style={{display:"flex",gap:10,fontSize:9,color:t.dm}}>
+                  <span><span style={{display:"inline-block",width:8,height:8,borderRadius:2,background:"#D97706",marginRight:3}}/>DT (theo tháng đặt)</span>
+                  <span><span style={{display:"inline-block",width:8,height:8,borderRadius:2,background:"#16A34A",marginRight:3}}/>Lãi (đã trừ chi phí)</span>
+                </div>
+              </div>
+              <div style={{display:"flex",alignItems:"flex-end",gap:mob?4:8,height:110,overflowX:"auto"}}>
+                {months.map(m=>{const rv=revM[m]||0;const pf=profM[m]||0;return <div key={m} style={{flex:1,minWidth:mob?34:44,textAlign:"center"}}>
+                  <div style={{fontSize:7,color:"#D97706",fontWeight:700}}>{rv>0?"¥"+fmt(rv):""}</div>
+                  <div style={{display:"flex",alignItems:"flex-end",justifyContent:"center",gap:2,height:70}}>
+                    <div title={"DT "+m+": ¥"+fmt(rv)} style={{width:"42%",height:Math.max(3,rv/maxV*68),background:"linear-gradient(180deg,#F59E0B,#D97706)",borderRadius:"3px 3px 0 0"}}/>
+                    <div title={"Lãi "+m+": ¥"+fmt(pf)} style={{width:"42%",height:Math.max(3,Math.max(pf,0)/maxV*68),background:pf>=0?"linear-gradient(180deg,#34D399,#16A34A)":"#DC2626",borderRadius:"3px 3px 0 0"}}/>
+                  </div>
+                  <div style={{fontSize:7,color:"#16A34A",fontWeight:700}}>{pf!==0?"¥"+fmt(pf):""}</div>
+                  <div style={{fontSize:8,color:t.dm,marginTop:2,fontWeight:600}}>{m.slice(5)}/{m.slice(2,4)}</div>
+                </div>;})}
+              </div>
+            </div>;
+          })()}
           <div style={{display:"grid",gridTemplateColumns:mob?"1fr":"1fr 1fr 1fr",gap:10,marginBottom:10}}>
             <div style={{background:t.sf,borderRadius:12,border:`1px solid ${t.bd}`,padding:14}}>
               <div style={{fontSize:12,fontWeight:700,color:t.tx,marginBottom:8}}>🏆 Top SP</div>
@@ -1861,9 +1924,10 @@ function GZTab({gzData,gzCounts,surplusData,safePost,busy,t,mob,msg}){
     gzData.forEach((g,i)=>{
       if(!sel.keys.has(i)||!g[rowsKey])return;
       g[rowsKey].forEach(o=>{items.push({rowIndex:o._rowIndex,tenKhach:String(o["Tên khách"]||"").trim(),maSP:String(o["Mã SP"]||""),newStatus});});
-      // ★ Check hàng dư: cột "Đặt" > số đơn thật
+      // ★ Check hàng dư: cột "Đặt" > số đơn thật (key theo mã+size+màu, không theo vị trí dòng)
       if(stage==="cd"){
-        const actualQty=Number(customQty[i]!==undefined?customQty[i]:g[qtyKey]);
+        const gk=gzKey(g);
+        const actualQty=Number(customQty[gk]!==undefined?customQty[gk]:g[qtyKey]);
         const orderQty=g[qtyKey];
         if(actualQty>orderQty){
           surplusList.push({ma:g.ma,sz:g.size,cl:g.color,qty:actualQty-orderQty});
@@ -1883,16 +1947,17 @@ function GZTab({gzData,gzCounts,surplusData,safePost,busy,t,mob,msg}){
   };
 
   const [customQty,setCustomQty]=useState({});
+  const gzKey=g=>String(g.ma||"").trim().toUpperCase()+"|"+String(g.size||"").trim().toUpperCase()+"|"+String(g.color||"").trim().toUpperCase();
 
   const copyList=(stage)=>{
     const qtyKey=stage==="cd"?"chuaDat":stage==="ds"?"dangShip":"choHang";
     const list=gzData.filter(g=>g[qtyKey]>0);
     const text=list.map(g=>{
-      const ri=gzData.indexOf(g);
-      const qty=customQty[ri]!==undefined?customQty[ri]:g[qtyKey];
+      const gk=gzKey(g);
+      const qty=customQty[gk]!==undefined?customQty[gk]:g[qtyKey];
       return g.ma+" | "+g.size+" | "+g.color+" | SL: "+qty;
     }).join("\n");
-    const total=list.reduce((s,g)=>{const ri=gzData.indexOf(g);return s+(customQty[ri]!==undefined?Number(customQty[ri]):g[qtyKey]);},0);
+    const total=list.reduce((s,g)=>{const gk=gzKey(g);return s+(customQty[gk]!==undefined?Number(customQty[gk]):g[qtyKey]);},0);
     copyText("ĐẶT GZ:\n\n"+text+"\n\nTổng: "+total+" SP");
   };
 
@@ -1921,7 +1986,7 @@ function GZTab({gzData,gzCounts,surplusData,safePost,busy,t,mob,msg}){
             {nextStatus&&<th style={{padding:"6px 4px",width:24}}><input type="checkbox" checked={isSel&&selCount===items.length} onChange={()=>{const idxs=items.map(g=>gzData.indexOf(g));if(isSel&&selCount===items.length)setSel({stage:"",keys:new Set()});else setSel({stage,keys:new Set(idxs)});}}/></th>}
             {["Mã","Tên SP","Sz","Màu","SL","Đặt"].map(h=><th key={h} style={{padding:"6px 4px",textAlign:"left",color:t.dm,fontWeight:600,fontSize:9}}>{h}</th>)}
           </tr></thead>
-          <tbody>{items.map((g,i)=>{const ri=gzData.indexOf(g);const checked=isSel&&sel.keys.has(ri);const editQty=customQty[ri]!==undefined?customQty[ri]:g[qtyKey];
+          <tbody>{items.map((g,i)=>{const ri=gzData.indexOf(g);const gk=gzKey(g);const checked=isSel&&sel.keys.has(ri);const editQty=customQty[gk]!==undefined?customQty[gk]:g[qtyKey];
             return <tr key={ri} style={{borderBottom:"1px solid "+t.bd,background:checked?t.ab:"transparent"}}>
               {nextStatus&&<td style={{padding:"5px 4px"}}><input type="checkbox" checked={checked} onChange={()=>{const ns=new Set(sel.stage===stage?sel.keys:[]);if(ns.has(ri))ns.delete(ri);else ns.add(ri);setSel({stage,keys:ns});}}/></td>}
               <td style={{padding:"5px 4px",fontWeight:600,color:t.ac}}>{g.ma}</td>
@@ -1929,7 +1994,7 @@ function GZTab({gzData,gzCounts,surplusData,safePost,busy,t,mob,msg}){
               <td style={{padding:"5px 4px",fontSize:10}}>{g.size}</td>
               <td style={{padding:"5px 4px",fontSize:10}}>{g.color}</td>
               <td style={{padding:"5px 4px",fontWeight:700,color}}>{g[qtyKey]}</td>
-              <td style={{padding:"5px 4px"}}>{stage==="cd"?<input value={editQty} onChange={e=>setCustomQty(p=>({...p,[ri]:e.target.value}))} type="number" style={{width:40,padding:"2px 4px",borderRadius:4,border:"1px solid "+t.bd,fontSize:11,textAlign:"center",background:t.inp,color:t.tx}}/>:<span style={{color:t.dm,fontSize:10}}>—</span>}</td>
+              <td style={{padding:"5px 4px"}}>{stage==="cd"?<input value={editQty} onChange={e=>setCustomQty(p=>({...p,[gk]:e.target.value}))} type="number" style={{width:40,padding:"2px 4px",borderRadius:4,border:"1px solid "+t.bd,fontSize:11,textAlign:"center",background:t.inp,color:t.tx}}/>:<span style={{color:t.dm,fontSize:10}}>—</span>}</td>
             </tr>;})}</tbody>
         </table>
       </div>
