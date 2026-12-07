@@ -468,11 +468,14 @@ function Main(){
           {filtered.length>0&&<div style={{overflowX:"auto",background:t.sf,border:`1px solid ${t.bd}`,borderRadius:12}}>
             <table className="od-tb" style={{borderCollapse:"collapse",width:"100%",minWidth:role==="admin"?1150:980,fontSize:12,color:t.tx}}>
               <thead><tr style={{background:t.bg}}>
-                {["Tên khách","Đòi tiền","Trạng thái","CK","Mã SP","Mã đơn","Ngày","Tên SP","SL","Giá","Ship","Thành tiền","Ghi chú",...(role==="admin"?["Người tạo","Người đặt"]:[]),"Link FB",""].map((h,i)=><th key={i} style={{padding:"8px 8px",textAlign:["SL","Giá","Ship","Thành tiền"].includes(h)?"right":"left",fontSize:10.5,fontWeight:700,color:t.dm,borderBottom:`1px solid ${t.bd}`,whiteSpace:"nowrap",position:"sticky",top:0,background:t.bg,...(i===0?{left:0,zIndex:2}:{})}}>{h}</th>)}
+                {["Tên khách","","Đòi tiền","Trạng thái","CK","Mã SP","Mã đơn","Ngày","Tên SP","SL","Giá","Ship","Thành tiền","Ghi chú",...(role==="admin"?["Người tạo","Người đặt"]:[]),"Link FB",""].map((h,i)=><th key={i} style={{padding:"8px 8px",textAlign:["SL","Giá","Ship","Thành tiền"].includes(h)?"right":"left",fontSize:10.5,fontWeight:700,color:t.dm,borderBottom:`1px solid ${t.bd}`,whiteSpace:"nowrap",position:"sticky",top:0,background:t.bg,...(i===0?{left:0,zIndex:2}:{})}}>{h}</th>)}
               </tr></thead>
               <tbody>{filtered.map(o=>{const td={padding:"6px 8px",borderBottom:`1px solid ${t.bd}`,verticalAlign:"middle"};const num={...td,textAlign:"right",whiteSpace:"nowrap"};const ec=(k,props={})=><EditCell t={t} value={o[k]} onSave={v=>saveField(o,k,v)} {...props}/>;const cut={overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"};
                 return <tr key={o.id}>
                   <td style={{...td,fontWeight:700,position:"sticky",left:0,background:t.sf,zIndex:1,maxWidth:150}}>{ec("tenKhach",{style:cut})}</td>
+                  <td style={{...td,whiteSpace:"nowrap"}}>
+                    <button onClick={()=>setMEdit(o)} style={{...btn(t.bg,t.dm),marginRight:4}}>✏️</button>
+                  </td>
                   <td style={{...td,whiteSpace:"nowrap"}}>{isDat(o)&&!o.paid?<button onClick={()=>copyCK(ckGroup(o))} title="Copy tin đòi tiền" style={btn("linear-gradient(135deg,#0084FF,#A033FF)","#fff")}>📋 Đòi tiền</button>:<span style={{color:t.dm}}>—</span>}</td>
                   <td style={td}><select className="st-pill" value={o.trangThai} onChange={e=>setStatus(o,e.target.value)} style={{padding:"4px 6px",borderRadius:8,border:`1.5px solid ${STC[o.trangThai]}40`,background:STC[o.trangThai]+"15",color:STC[o.trangThai],fontSize:11,fontWeight:700,cursor:"pointer"}}>
                     {ST.map(s=><option key={s} value={s}>{s}</option>)}
@@ -498,7 +501,6 @@ function Main(){
                     {o.linkFb&&<button onClick={()=>{copyText(o.linkFb);msg("📋 Đã copy link FB");}} title="Copy link" style={{border:"none",background:"transparent",cursor:"pointer",fontSize:11,padding:0,flexShrink:0}}>📋</button>}
                   </div></td>
                   <td style={{...td,whiteSpace:"nowrap"}}>
-                    <button onClick={()=>setMEdit(o)} style={{...btn(t.bg,t.dm),marginRight:4}}>✏️</button>
                     <button onClick={()=>delOrder(o)} style={btn("#FEE2E2","#DC2626")}>🗑</button>
                   </td>
                 </tr>;})}</tbody>
