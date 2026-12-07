@@ -497,7 +497,7 @@ function Main(){
                   {role==="admin"&&<td style={{...td,whiteSpace:"nowrap",fontSize:11,fontWeight:600}}>{o.createdBy||<span style={{color:t.dm}}>—</span>}</td>}
                   {role==="admin"&&<td style={{...td,whiteSpace:"nowrap",fontSize:11,fontWeight:600,color:"#16A34A"}}>{o.datBy||<span style={{color:t.dm}}>—</span>}</td>}
                   <td style={{...td,whiteSpace:"nowrap"}}>
-                    {!o.paid&&(()=>{const g=ckGroup(o);return <>
+                    {isDat(o)&&!o.paid&&(()=>{const g=ckGroup(o);return <>
                       <button onClick={()=>sendCK(g)} title={`Copy tin đòi tiền ${g.name} (¥${fmt(g.total)}) + mở Mess`} style={{...btn("linear-gradient(135deg,#0084FF,#A033FF)","#fff"),marginRight:4}}>💬 Đòi tiền</button>
                       <button onClick={()=>copyCK(g)} title="Chỉ copy tin đòi tiền" style={{...btn(t.ab,t.ac),marginRight:4}}>📋</button>
                     </>;})()}
