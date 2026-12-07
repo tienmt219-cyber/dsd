@@ -51,7 +51,7 @@ function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status });
 }
 
-const ST = ["Chưa đặt", "Đã đặt"];
+const ST = ["Chưa đặt", "Đã đặt", "Đã đòi tiền"];
 
 async function listAll(user: User) {
   const role = user.role;
@@ -123,7 +123,7 @@ export async function POST(request: NextRequest) {
               ...L, maDon, tenKhach, linkFb: String(body.linkFb ?? "").trim(),
               ship: Math.max(0, Number(body.ship ?? 0) || 0), trangThai, paid: false,
               note: String(body.note ?? "").trim(), ngayTao: today, giaGoc: 0,
-              createdBy: user.name, datBy: trangThai === "Đã đặt" ? user.name : "",
+              createdBy: user.name, datBy: trangThai !== "Chưa đặt" ? user.name : "",
             },
           });
           await log(user, "Tạo đơn", o.id, `${maDon ? maDon.replace(/\n/g, ", ") + " · " : ""}${tenKhach} · ${L.maSP.replace(/\n/g, ", ")}`);
@@ -169,7 +169,7 @@ export async function POST(request: NextRequest) {
               note,
               ngayTao: today,
               createdBy: user.name,
-              datBy: trangThai === "Đã đặt" ? user.name : "",
+              datBy: trangThai !== "Chưa đặt" ? user.name : "",
             },
           });
           created.push(o);
@@ -211,10 +211,10 @@ export async function POST(request: NextRequest) {
         }
         const before = await prisma3.odOrder.findUnique({ where: { id } });
         if (!before) return json({ error: "Đơn không tồn tại" });
-        if (data.trangThai === "Đã đặt" && before.trangThai !== "Đã đặt") data.datBy = user.name;
+        if (data.trangThai !== undefined && data.trangThai !== "Chưa đặt" && before.trangThai === "Chưa đặt") data.datBy = user.name;
         await prisma3.odOrder.update({ where: { id }, data });
         const ref = `${before.maDon ? before.maDon + " · " : ""}${before.tenKhach} · ${before.maSP}`;
-        if (data.trangThai !== undefined && data.trangThai !== before.trangThai) await log(user, String(data.trangThai) === "Đã đặt" ? "Đặt hàng" : "Về Chưa đặt", id, ref);
+        if (data.trangThai !== undefined && data.trangThai !== before.trangThai) await log(user, String(data.trangThai) === "Đã đặt" ? "Đặt hàng" : String(data.trangThai) === "Đã đòi tiền" ? "Đòi tiền" : "Về Chưa đặt", id, ref);
         if (data.paid !== undefined && data.trangThai === undefined && data.paid !== before.paid) await log(user, data.paid ? "Đánh dấu CK" : "Bỏ CK", id, ref);
         const edited = ["maDon", "tenKhach", "linkFb", "maSP", "soLuong", "ship", "note", "tenSP", "gia", "ngayTao", "lines"].filter((k) => body[k] !== undefined);
         if (edited.length) await log(user, "Sửa đơn", id, `${ref} · ${edited.join(", ")}`);
@@ -237,6 +237,14 @@ export async function POST(request: NextRequest) {
         if (!ids.length) return json({ error: "Thiếu ids" });
         await prisma3.odOrder.updateMany({ where: { id: { in: ids } }, data: { paid: true } });
         await log(user, "Đánh dấu CK", ids[0], `${ids.length} món · ${String(body.name ?? "")}`);
+        return json({ success: true });
+      }
+      case "askCK": {
+        // đã gửi tin đòi tiền → chuyển "Đã đặt" sang "Đã đòi tiền"
+        const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter(Boolean);
+        if (!ids.length) return json({ error: "Thiếu ids" });
+        await prisma3.odOrder.updateMany({ where: { id: { in: ids }, trangThai: "Đã đặt" }, data: { trangThai: "Đã đòi tiền" } });
+        await log(user, "Đòi tiền", ids[0], `${ids.length} món · ${String(body.name ?? "")}`);
         return json({ success: true });
       }
       case "unCK": {

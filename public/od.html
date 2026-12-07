@@ -24,8 +24,9 @@ select.st-pill{appearance:none;-webkit-appearance:none;text-align:center}
 const {useState,useEffect,useMemo,useRef,useCallback}=React;
 const API="/api/od";
 let API_KEY=localStorage.getItem("od_api_key")||"";
-const ST=["Chưa đặt","Đã đặt"];
-const STC={"Chưa đặt":"#D97706","Đã đặt":"#16A34A"};
+const ST=["Chưa đặt","Đã đặt","Đã đòi tiền"];
+const STC={"Chưa đặt":"#D97706","Đã đặt":"#16A34A","Đã đòi tiền":"#7C3AED"};
+const isDat=o=>o.trangThai!=="Chưa đặt"; // Đã đặt hoặc Đã đòi tiền
 const LT={bg:"#F8FAFC",sf:"#fff",tx:"#1E293B",dm:"#94A3B8",bd:"#EAEDF3",inp:"#F8FAFC",ac:"#7C3AED",ab:"#F3EEFF",pk:"#E8567F"};
 const DK={bg:"#0F172A",sf:"#1E293B",tx:"#F1F5F9",dm:"#64748B",bd:"#334155",inp:"#1E293B",ac:"#A78BFA",ab:"#1E1B4B",pk:"#F472B6"};
 const fmt=n=>Number(n||0).toLocaleString("vi-VN");
@@ -296,16 +297,16 @@ function Main(){
   // ── derived ──
   const ckList=useMemo(()=>{ // khách chờ CK: đã đặt & chưa paid (tổng = hàng + ship)
     const m={};
-    orders.filter(o=>o.trangThai==="Đã đặt"&&!o.paid).forEach(o=>{(m[o.tenKhach]=m[o.tenKhach]||[]).push(o);});
+    orders.filter(o=>isDat(o)&&!o.paid).forEach(o=>{(m[o.tenKhach]=m[o.tenKhach]||[]).push(o);});
     return Object.entries(m).map(([name,items])=>({name,items,ship:items.reduce((s,x)=>s+(x.ship||0),0),total:items.reduce((s,x)=>s+x.gia*x.soLuong+(x.ship||0),0)}));
   },[orders]);
   const paidList=useMemo(()=>{
     const m={};
-    orders.filter(o=>o.trangThai==="Đã đặt"&&o.paid).forEach(o=>{(m[o.tenKhach]=m[o.tenKhach]||[]).push(o);});
+    orders.filter(o=>isDat(o)&&o.paid).forEach(o=>{(m[o.tenKhach]=m[o.tenKhach]||[]).push(o);});
     return Object.entries(m).map(([name,items])=>({name,items,ship:items.reduce((s,x)=>s+(x.ship||0),0),total:items.reduce((s,x)=>s+x.gia*x.soLuong+(x.ship||0),0)}));
   },[orders]);
   const stats=useMemo(()=>{
-    const dat=orders.filter(o=>o.trangThai==="Đã đặt");
+    const dat=orders.filter(isDat);
     const rev=dat.reduce((s,x)=>s+x.gia*x.soLuong+(x.ship||0),0);
     const thu=dat.filter(x=>x.paid).reduce((s,x)=>s+x.gia*x.soLuong+(x.ship||0),0);
     const byM={};
@@ -315,7 +316,7 @@ function Main(){
   const filtered=useMemo(()=>{
     let L=orders;
     if(filt!=="Tất cả")L=L.filter(o=>o.trangThai===filt);
-    if(search.trim()){const q=search.trim().toLowerCase();L=L.filter(o=>{const tot=o.gia*o.soLuong+(o.ship||0);return [o.tenKhach,o.linkFb,o.maSP,o.maDon,o.ngayTao,o.tenSP,o.soLuong,o.gia,fmt(o.gia),o.ship,fmt(o.ship),tot,fmt(tot),o.trangThai,o.trangThai==="Đã đặt"?(o.paid?"đã ck":"chờ ck"):"",o.note,o.createdBy,o.datBy].join(" | ").toLowerCase().includes(q);});}
+    if(search.trim()){const q=search.trim().toLowerCase();L=L.filter(o=>{const tot=o.gia*o.soLuong+(o.ship||0);return [o.tenKhach,o.linkFb,o.maSP,o.maDon,o.ngayTao,o.tenSP,o.soLuong,o.gia,fmt(o.gia),o.ship,fmt(o.ship),tot,fmt(tot),o.trangThai,isDat(o)?(o.paid?"đã ck":"chờ ck"):"",o.note,o.createdBy,o.datBy].join(" | ").toLowerCase().includes(q);});}
     return L;
   },[orders,filt,search]);
 
@@ -330,7 +331,7 @@ function Main(){
     setOrders(prev=>prev.map(x=>x.id===o.id?{...x,trangThai:st,paid:st==="Chưa đặt"?false:x.paid}:x));
     const r=await POST({action:"update",id:o.id,trangThai:st});
     if(r.error){msg("⚠️ "+r.error);load(true);}
-    else msg(st==="Đã đặt"?"✅ Đã đặt → vào tab 💳 Đòi tiền":"→ Chưa đặt");
+    else msg(st==="Chưa đặt"?"→ Chưa đặt":"✅ "+st);
   };
   const delOrder=async o=>{
     if(!confirm(`Xoá đơn của ${o.tenKhach} (${o.maSP})?`))return;
@@ -353,8 +354,16 @@ function Main(){
   const copyCK=g=>{
     const lines=g.items.map(x=>{const ct=parseCT(x);if(ct)return ct.map(l=>`• ${l.sp}${l.ten?" "+l.ten:""}${l.sl>1?` ×${l.sl}`:""}: ¥${fmt(l.gia*l.sl)}`).join("\n");return `• ${String(x.tenSP||x.maSP).split("\n").map(z=>z.trim()).filter(Boolean).join(", ")}${x.soLuong>1?` ×${x.soLuong}`:""}: ¥${fmt(x.gia*x.soLuong)}`;}).join("\n");
     const shipLine=g.ship>0?`\n🚚 Ship: ¥${fmt(g.ship)}`:"";
-    copyText(`Đơn của c đã đặt rồi ạ 🛒\n\n${lines}${shipLine}\n\n💰 Tổng CK: ¥${fmt(g.total)}\n\n━━━━━━━━━━━━\n${BANK_OD}\n━━━━━━━━━━━━`);
+    copyText(`Hàng của c e gửi qua Nhật rồi c nha ✈️\n\n${lines}${shipLine}\n\n💰 Tổng CK: ¥${fmt(g.total)}\n\n━━━━━━━━━━━━\n${BANK_OD}\n━━━━━━━━━━━━`);
     msg("📋 Đã copy tin nhắn CK "+g.name);
+    askCK(g);
+  };
+  const askCK=async g=>{ // copy tin đòi tiền → đơn "Đã đặt" chuyển sang "Đã đòi tiền"
+    const ids=g.items.filter(x=>x.trangThai==="Đã đặt").map(x=>x.id);
+    if(!ids.length)return;
+    setOrders(prev=>prev.map(x=>ids.includes(x.id)?{...x,trangThai:"Đã đòi tiền"}:x));
+    const r=await POST({action:"askCK",ids,name:g.name});
+    if(r.error){msg("⚠️ "+r.error);load(true);}
   };
   const sendCK=g=>{
     copyCK(g);
@@ -472,11 +481,15 @@ function Main(){
                   <td style={td}><select className="st-pill" value={o.trangThai} onChange={e=>setStatus(o,e.target.value)} style={{padding:"4px 6px",borderRadius:8,border:`1.5px solid ${STC[o.trangThai]}40`,background:STC[o.trangThai]+"15",color:STC[o.trangThai],fontSize:11,fontWeight:700,cursor:"pointer"}}>
                     {ST.map(s=><option key={s} value={s}>{s}</option>)}
                   </select></td>
-                  <td style={{...td,whiteSpace:"nowrap"}}>{o.trangThai==="Đã đặt"?<span onClick={()=>saveField(o,"paid",!o.paid)} title="Bấm để đổi" style={{cursor:"pointer",fontSize:10,background:o.paid?"#D1FAE5":"#FEF3C7",color:o.paid?"#065F46":"#92400E",padding:"2px 6px",borderRadius:8,fontWeight:700}}>{o.paid?"💰 Đã CK":"⏳ Chờ"}</span>:<span style={{color:t.dm}}>—</span>}</td>
+                  <td style={{...td,whiteSpace:"nowrap"}}>{isDat(o)?<span onClick={()=>saveField(o,"paid",!o.paid)} title="Bấm để đổi" style={{cursor:"pointer",fontSize:10,background:o.paid?"#D1FAE5":"#FEF3C7",color:o.paid?"#065F46":"#92400E",padding:"2px 6px",borderRadius:8,fontWeight:700}}>{o.paid?"💰 Đã CK":"⏳ Chờ"}</span>:<span style={{color:t.dm}}>—</span>}</td>
                   <td style={{...td,maxWidth:180,color:t.dm,fontSize:11}} title={o.note}>{ec("note",{style:cut,placeholder:"+ ghi chú"})}</td>
                   {role==="admin"&&<td style={{...td,whiteSpace:"nowrap",fontSize:11,fontWeight:600}}>{o.createdBy||<span style={{color:t.dm}}>—</span>}</td>}
                   {role==="admin"&&<td style={{...td,whiteSpace:"nowrap",fontSize:11,fontWeight:600,color:"#16A34A"}}>{o.datBy||<span style={{color:t.dm}}>—</span>}</td>}
                   <td style={{...td,whiteSpace:"nowrap"}}>
+                    {isDat(o)&&!o.paid&&(()=>{const g=ckList.find(x=>x.name===o.tenKhach);return g&&<>
+                      <button onClick={()=>sendCK(g)} title={`Copy tin đòi tiền ${g.name} (¥${fmt(g.total)}) + mở Mess`} style={{...btn("linear-gradient(135deg,#0084FF,#A033FF)","#fff"),marginRight:4}}>💬 Đòi tiền</button>
+                      <button onClick={()=>copyCK(g)} title="Chỉ copy tin đòi tiền" style={{...btn(t.ab,t.ac),marginRight:4}}>📋</button>
+                    </>;})()}
                     <button onClick={()=>setMEdit(o)} style={{...btn(t.bg,t.dm),marginRight:4}}>✏️</button>
                     <button onClick={()=>delOrder(o)} style={btn("#FEE2E2","#DC2626")}>🗑</button>
                   </td>
@@ -553,7 +566,7 @@ function Main(){
               <b style={{color:"#D97706"}}>¥{fmt(v.rev)}</b>
             </div>)}
           </div>
-          <div style={{fontSize:10,color:t.dm,marginTop:8}}>* Doanh thu = tổng đơn Đã đặt (gồm ship) · Chỉ admin thấy tab này.</div>
+          <div style={{fontSize:10,color:t.dm,marginTop:8}}>* Doanh thu = tổng đơn Đã đặt + Đã đòi tiền (gồm ship) · Chỉ admin thấy tab này.</div>
         </div>}
 
         {tab==="team"&&role==="admin"&&(()=>{
