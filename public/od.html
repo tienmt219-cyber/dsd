@@ -356,7 +356,7 @@ function Main(){
   const copyCK=g=>{
     const lines=g.items.map(x=>{const ct=parseCT(x);if(ct)return ct.map(l=>`• ${l.sp}${l.ten?" "+l.ten:""}${l.sl>1?` ×${l.sl}`:""}: ¥${fmt(l.gia*l.sl)}`).join("\n");return `• ${String(x.tenSP||x.maSP).split("\n").map(z=>z.trim()).filter(Boolean).join(", ")}${x.soLuong>1?` ×${x.soLuong}`:""}: ¥${fmt(x.gia*x.soLuong)}`;}).join("\n");
     const shipLine=g.ship>0?`\n🚚 Ship: ¥${fmt(g.ship)}`:"";
-    copyText(`Hàng của c e gửi qua Nhật rồi c nha ✈️\n\n${lines}${shipLine}\n\n💰 Tổng CK: ¥${fmt(g.total)}\n\n━━━━━━━━━━━━\n${BANK_OD}\n━━━━━━━━━━━━`);
+    copyText(`Hàng của c e gửi qua Nhật rồi c nha ✈️\n\n${lines}${shipLine}\n\n💰 Tổng CK: ¥${fmt(g.total)}\n\n━━━━━━━━━━━━\n${BANK_OD}\n━━━━━━━━━━━━\n\nC chuyển tiền xong cho e xin bill nhé`);
     msg("📋 Đã copy tin nhắn CK "+g.name);
     askCK(g);
   };
@@ -507,7 +507,7 @@ function Main(){
         </div>}
 
         {tab==="ck"&&<div>
-          <div style={{fontSize:13,fontWeight:800,color:t.tx,marginBottom:8}}>⏳ Chờ CK ({ckList.length} khách · ¥{fmt(ckList.reduce((s,g)=>s+g.total,0))})</div>
+          <div style={{fontSize:13,fontWeight:800,color:t.tx,marginBottom:8}}>⏳ Chờ CK ({ckList.length} khách{role==="admin"?" · ¥"+fmt(ckList.reduce((s,g)=>s+g.total,0)):""})</div>
           {ckList.length===0&&<div style={{textAlign:"center",color:t.dm,fontSize:12,padding:"20px 0"}}>Không có ai chờ CK — đơn "Đã đặt" sẽ tự hiện ở đây</div>}
           {ckList.map(g=><div key={g.name} style={card}>
             <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
@@ -527,7 +527,7 @@ function Main(){
             </div>
           </div>)}
           {paidList.length>0&&<div style={{marginTop:18}}>
-            <div style={{fontSize:13,fontWeight:800,color:"#16A34A",marginBottom:8}}>✅ Đã CK ({paidList.length} khách · ¥{fmt(paidList.reduce((s,g)=>s+g.total,0))})</div>
+            <div style={{fontSize:13,fontWeight:800,color:"#16A34A",marginBottom:8}}>✅ Đã CK ({paidList.length} khách{role==="admin"?" · ¥"+fmt(paidList.reduce((s,g)=>s+g.total,0)):""})</div>
             {paidList.map(g=><div key={g.name} style={{...card,opacity:.75}}>
               <div style={{display:"flex",alignItems:"center",gap:8}}>
                 <Avatar name={g.name} size={26}/>
