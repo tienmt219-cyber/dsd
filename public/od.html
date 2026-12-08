@@ -361,7 +361,7 @@ function Main(){
     askCK(g);
   };
   const ckGroup=o=>{ // các đơn chưa CK của khách (đã đặt/đã đòi tiền) + chính dòng đang bấm
-    const items=orders.filter(x=>x.tenKhach===o.tenKhach&&!x.paid&&(isDat(x)||x.id===o.id));
+    const items=[o]; // chỉ đúng đơn của dòng đang bấm → tổng khớp Thành tiền
     return {name:o.tenKhach,items,ship:items.reduce((s,x)=>s+(x.ship||0),0),total:items.reduce((s,x)=>s+x.gia*x.soLuong+(x.ship||0),0)};
   };
   const askCK=async g=>{ // copy tin đòi tiền → đơn chuyển sang "Đã đòi tiền"
