@@ -16,16 +16,28 @@ jobs:
         run: |
           mkdir -p ~/.ssh && printf '%s\n' "$KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
           ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 root@45.77.28.47 'bash -s' <<'REMOTE' | sed -E 's/key=[^& "]*/key=***/g; s/([0-9]{1,3}\.){3}[0-9]{1,3}/x.x.x.x/g'
-          echo "== pm2"; pm2 jlist 2>/dev/null | python3 -c 'import json,sys;[print(p["name"],p["pm2_env"]["status"],"restarts",p["pm2_env"]["restart_time"],"uptime_since",p["pm2_env"]["pm_uptime"]) for p in json.load(sys.stdin)]'
-          echo "== nginx /api/od status counts (last 3000 lines)"
-          L=$(ls /var/log/nginx/access.log 2>/dev/null)
-          [ -n "$L" ] && tail -n 3000 "$L" | grep '/api/od' | awk '{print $9}' | sort | uniq -c
-          echo "== nginx /api/od non-200 (last 40)"
-          [ -n "$L" ] && tail -n 3000 "$L" | grep '/api/od' | awk '$9!=200' | tail -40 | awk '{print $4,$6,$7,$9,$10}' | cut -c1-160
-          echo "== nginx error.log tail"
-          tail -n 30 /var/log/nginx/error.log 2>/dev/null | cut -c1-220
-          echo "== pm2 err log tail"
-          pm2 logs dsd --err --lines 60 --nostream 2>/dev/null | grep -v '^\s*$' | cut -c1-220 | tail -60
-          echo "== dev3 staff (no hash)"; sqlite3 /root/dsd/dev3.db "select id,name,active from OdStaff;"
-          echo "== recent OdLog"; sqlite3 /root/dsd/dev3.db "select at,staff,action from OdLog order by id desc limit 15;"
+          echo "== Kiểm tra lệch giá đơn chờ CK (read-only, không in tên khách)"
+          python3 - <<'PY'
+          import sqlite3,json,collections
+          c=sqlite3.connect("file:/root/dsd/dev3.db?mode=ro",uri=True)
+          rows=c.execute("select id,tenKhach,maSP,gia,soLuong,ship,chiTiet,trangThai,paid from OdOrder where trangThai!='Chưa đặt' and paid=0").fetchall()
+          print("don cho CK:",len(rows))
+          bad=0
+          for r in rows:
+              id,ten,ma,gia,sl,ship,ct,st,paid=r
+              if ct:
+                  try: L=json.loads(ct)
+                  except Exception: print("chiTiet hong",id); continue
+                  s=sum(l["gia"]*l["sl"] for l in L)
+                  if s!=gia*sl: bad+=1; print("LECH id",id,"chiTiet",s,"gia*sl",gia*sl,"sl",sl,"lines",[(l["sp"],l["gia"],l["sl"]) for l in L])
+          print("so don chiTiet lech:",bad)
+          g=collections.defaultdict(list)
+          for r in rows: g[r[1]].append(r)
+          multi=[v for v in g.values() if len(v)>1]
+          print("khach co >1 don cho CK:",len(multi),"/",len(g))
+          for v in multi[:15]:
+              print(" ",[(x[0],x[7],x[3]*x[4]+x[5]) for x in v],"tong",sum(x[3]*x[4]+x[5] for x in v))
+          print("da doi tien nhung chua CK:",sum(1 for r in rows if r[7]=="Đã đòi tiền"))
+          print("legacy nhieu ma khong chiTiet:",sum(1 for r in rows if not r[6] and "\n" in r[2]))
+          PY
           REMOTE
