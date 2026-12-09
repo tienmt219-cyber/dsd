@@ -20,24 +20,27 @@ jobs:
           python3 - <<'PY'
           import sqlite3,json,collections
           c=sqlite3.connect("file:/root/dsd/dev3.db?mode=ro",uri=True)
-          rows=c.execute("select id,tenKhach,maSP,gia,soLuong,ship,chiTiet,trangThai,paid from OdOrder where trangThai!='Chưa đặt' and paid=0").fetchall()
-          print("don cho CK:",len(rows))
-          bad=0
-          for r in rows:
-              id,ten,ma,gia,sl,ship,ct,st,paid=r
-              if ct:
-                  try: L=json.loads(ct)
-                  except Exception: print("chiTiet hong",id); continue
-                  s=sum(l["gia"]*l["sl"] for l in L)
-                  if s!=gia*sl: bad+=1; print("LECH id",id,"chiTiet",s,"gia*sl",gia*sl,"sl",sl,"lines",[(l["sp"],l["gia"],l["sl"]) for l in L])
-          print("so don chiTiet lech:",bad)
-          g=collections.defaultdict(list)
-          for r in rows: g[r[1]].append(r)
-          multi=[v for v in g.values() if len(v)>1]
-          print("khach co >1 don cho CK:",len(multi),"/",len(g))
-          for v in multi[:15]:
-              print(" ",[(x[0],x[7],x[3]*x[4]+x[5]) for x in v],"tong",sum(x[3]*x[4]+x[5] for x in v))
-          print("da doi tien nhung chua CK:",sum(1 for r in rows if r[7]=="Đã đòi tiền"))
-          print("legacy nhieu ma khong chiTiet:",sum(1 for r in rows if not r[6] and "\n" in r[2]))
+          R=c.execute("select id,maSP,gia,soLuong,ship,chiTiet,trangThai,paid,ngayTao,tenSP from OdOrder").fetchall()
+          print("tong dong:",len(R))
+          st=collections.Counter(r[6] for r in R);print("theo trang thai:",dict(st))
+          tot=lambda r:r[2]*r[3]+r[4]
+          print("tong tien tat ca:",sum(tot(r) for r in R))
+          dat=[r for r in R if r[6]!="Chưa đặt"]
+          print("doanh thu (da dat+da doi):",sum(tot(r) for r in dat),"da thu:",sum(tot(r) for r in dat if r[7]),"cho:",sum(tot(r) for r in dat if not r[7]))
+          nsp=0;nsl=0
+          for r in R:
+              ct=json.loads(r[5]) if r[5] else None
+              if ct: nsp+=len(ct);nsl+=sum(l["sl"] for l in ct)
+              else:
+                  k=len([x for x in r[1].split("\n") if x.strip()]);nsp+=k;nsl+=r[3] if k==1 else k
+          print("so SP (dong ma):",nsp,"tong SL:",nsl)
+          print("gia=0:",[(r[0],r[6],r[1].replace("\n",",")) for r in R if r[2]==0])
+          lg=[r for r in R if not r[5] and len([x for x in r[1].split("\n") if x.strip()])>1]
+          print("nhieu ma khong chiTiet:",len(lg),[(r[0],r[1].replace("\n",","),r[2],r[3]) for r in lg][:30])
+          z=[(r[0],l["sp"]) for r in R if r[5] for l in json.loads(r[5]) if not l["gia"]]
+          print("dong chiTiet gia 0:",z[:30])
+          ml=[(r[0],r[1].replace("\n",","),r[3],r[9].replace("\n",",")[:40]) for r in R if not r[5] and r[3]>1]
+          print("SL>1 khong chiTiet:",len(ml),ml[:10])
+          print("theo thang:",sorted(collections.Counter((r[8] or "?")[:7] for r in R).items()))
           PY
           REMOTE
