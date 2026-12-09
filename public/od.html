@@ -462,7 +462,10 @@ function Main(){
           <div style={{display:"flex",gap:6,marginBottom:10,flexWrap:"wrap",alignItems:"center"}}>
             {["Tất cả",...ST].map(s=>{const n=s==="Tất cả"?orders.length:orders.filter(o=>o.trangThai===s).length;const on=filt===s;const c=STC[s]||t.ac;
               return <button key={s} onClick={()=>setFilt(s)} style={{padding:"5px 11px",borderRadius:16,border:`1.5px solid ${on?c:t.bd}`,background:on?c+"18":t.sf,color:on?c:t.dm,fontSize:11,fontWeight:700,cursor:"pointer"}}>{s} ({n})</button>;})}
-            <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Tìm mọi thứ: tên, link FB, mã SP, mã đơn, giá..." style={{flex:1,minWidth:150,padding:"7px 12px",borderRadius:16,border:`1.5px solid ${t.bd}`,fontSize:12,background:t.sf,color:t.tx}}/>
+            <div style={{flex:1,minWidth:150,position:"relative"}}>
+              <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Tìm mọi thứ: tên, link FB, mã SP, mã đơn, giá..." style={{width:"100%",boxSizing:"border-box",padding:"7px 34px 7px 12px",borderRadius:16,border:`1.5px solid ${t.bd}`,fontSize:12,background:t.sf,color:t.tx}}/>
+              {search&&<button onClick={()=>setSearch("")} title="Xoá" style={{position:"absolute",right:5,top:"50%",transform:"translateY(-50%)",width:24,height:24,borderRadius:"50%",border:"none",background:t.bd,color:t.tx,fontSize:13,fontWeight:700,lineHeight:"24px",padding:0,cursor:"pointer"}}>✕</button>}
+            </div>
           </div>
           {filtered.length===0&&<div style={{textAlign:"center",color:t.dm,fontSize:13,padding:"40px 0"}}>Chưa có đơn nào — bấm ＋ để thêm!</div>}
           {filtered.length>0&&<div style={{overflowX:"auto",background:t.sf,border:`1px solid ${t.bd}`,borderRadius:12}}>
