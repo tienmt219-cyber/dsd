@@ -533,17 +533,6 @@ function Main(){
               <button onClick={()=>markCK(g)} style={btn("#D1FAE5","#065F46")}>💰 Đã CK</button>
             </div>
           </div>)}
-          {paidList.length>0&&<div style={{marginTop:18}}>
-            <div style={{fontSize:13,fontWeight:800,color:"#16A34A",marginBottom:8}}>✅ Đã CK ({paidList.length} khách{role==="admin"?" · ¥"+fmt(paidList.reduce((s,g)=>s+g.total,0)):""})</div>
-            {paidList.map(g=><div key={g.name} style={{...card,opacity:.75}}>
-              <div style={{display:"flex",alignItems:"center",gap:8}}>
-                <Avatar name={g.name} size={26}/>
-                <div style={{flex:1,fontSize:12,color:t.tx}}><b>{g.name}</b> · {g.items.length} món</div>
-                <b style={{fontSize:12,color:"#16A34A"}}>¥{fmt(g.total)}</b>
-                <button onClick={()=>unCK(g)} style={btn(t.bg,t.dm)}>↩ Bỏ CK</button>
-              </div>
-            </div>)}
-          </div>}
         </div>}
 
         {tab==="catalog"&&<div>
