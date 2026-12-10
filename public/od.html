@@ -119,7 +119,7 @@ const draftKey=order=>order?"od_draft_edit_"+order.id:"od_draft_add";
 const draftHas=x=>!!x&&!!(x.d&&(x.d.tenKhach||x.d.linkFb||x.d.maDon||x.d.note)||(x.lines||[]).some(l=>l.sp||l.gia));
 const parseCT=o=>{try{const L=JSON.parse(o&&o.chiTiet||"");return Array.isArray(L)&&L.length?L:null;}catch(e){return null;}};
 
-function OrderForm({order,products,onSave,onClose,t}){
+function OrderForm({order,products,customers=[],onSave,onClose,t}){
   // 1 đơn = 1 dòng · chi tiết: bảng Sản phẩm | Giá | SL | Tổng tiền
   const norm=s=>String(s||"").trim().toUpperCase();
   const findP=ma=>products.find(x=>norm(x.maSP)===norm(ma));
@@ -167,7 +167,7 @@ function OrderForm({order,products,onSave,onClose,t}){
       <button onClick={()=>{if(confirm("Xoá nháp, nhập lại từ đầu?"))clearDraft();}} style={{border:"none",background:"#fff",color:"#DC2626",borderRadius:6,padding:"3px 8px",fontSize:11,fontWeight:700,cursor:"pointer"}}>Xoá nháp</button>
     </div>}
     <div style={{marginBottom:10}}><label style={lb}>Mã đơn <span style={{fontWeight:400}}>(mỗi dòng 1 mã)</span></label><textarea value={d.maDon} onChange={e=>setD({...d,maDon:e.target.value})} rows={Math.max(1,d.maDon.split("\n").length)} style={{...inp,resize:"vertical",lineHeight:1.45,fontFamily:"inherit"}} placeholder="OD1128-01"/></div>
-    <div style={{marginBottom:10}}><label style={lb}>Tên khách *</label><input value={d.tenKhach} onChange={e=>setD({...d,tenKhach:e.target.value})} style={inp}/></div>
+    <div style={{marginBottom:10}}><label style={lb}>Tên khách *</label><KhachInput value={d.tenKhach} onChange={v=>setD(p=>({...p,tenKhach:v}))} onPick={c=>setD(p=>({...p,tenKhach:c.name,linkFb:c.link||p.linkFb}))} customers={customers} t={t} style={inp}/></div>
     <div style={{marginBottom:12}}><label style={lb}>Link FB</label>
       <div style={{display:"flex",gap:6}}>
         <input value={d.linkFb} onChange={e=>setD({...d,linkFb:e.target.value})} style={{...inp,flex:1}} placeholder="https://facebook.com/..."/>
@@ -258,6 +258,25 @@ function MaInput({value,onChange,onPick,onBlur,onKeyDown,products,t,style,placeh
       </div>,document.body)}
   </>;
 }
+// ô tên khách: gõ vài chữ → gợi ý khách cũ (không dấu, sai 1 ký tự vẫn ra) → chọn là điền luôn link FB
+function KhachInput({value,onChange,onPick,customers,t,style}){
+  const ref=useRef(null);const [open,setOpen]=useState(false);const [rect,setRect]=useState(null);
+  const toks=norm(value).split(/\s+/).filter(Boolean);
+  const list=toks.length?customers.filter(c=>{const hay=norm(c.name),W=hay.split(/\s+/);return toks.every(k=>hay.includes(k)||(k.length>=3&&W.some(w=>near(w,k))));}).filter(c=>c.name!==value).slice(0,8):[];
+  const place=useCallback(()=>{const r=ref.current&&ref.current.getBoundingClientRect();if(r)setRect({left:r.left,top:r.bottom+2,width:r.width});},[]);
+  useEffect(()=>{if(!open)return;place();window.addEventListener("scroll",place,true);window.addEventListener("resize",place);return()=>{window.removeEventListener("scroll",place,true);window.removeEventListener("resize",place);};},[open,place,value]);
+  return <>
+    <input ref={ref} value={value} autoComplete="off" placeholder="Gõ tên → chọn khách cũ" onChange={e=>{onChange(e.target.value);setOpen(true);}} onFocus={()=>setOpen(true)} onBlur={()=>setTimeout(()=>setOpen(false),180)} onKeyDown={e=>{if(e.key==="Escape")setOpen(false);}} style={style}/>
+    {open&&rect&&list.length>0&&ReactDOM.createPortal(
+      <div style={{position:"fixed",left:rect.left,top:rect.top,width:rect.width,maxHeight:280,overflowY:"auto",background:t.sf,border:`1.5px solid ${t.ac}`,borderRadius:10,boxShadow:"0 8px 24px rgba(0,0,0,.18)",zIndex:500}}>
+        {list.map(c=><div key={c.name} onMouseDown={e=>e.preventDefault()} onClick={()=>{onPick(c);setOpen(false);}}
+          style={{padding:"9px 10px",cursor:"pointer",borderBottom:`1px solid ${t.bd}`,fontSize:13,color:t.tx}}>
+          <div style={{display:"flex",gap:6}}><b style={{flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{c.name}</b><span style={{fontSize:11,color:t.dm,flexShrink:0}}>{c.n} đơn</span></div>
+          <div style={{fontSize:11,color:c.link?"#2563EB":t.dm,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{c.link?c.link.replace(/^https?:\/\/(www\.|m\.)?/,""):"(chưa có link FB)"}</div>
+        </div>)}
+      </div>,document.body)}
+  </>;
+}
 // ô sửa trực tiếp: bấm vào → nhập → Enter/rời ô = lưu, Esc = huỷ
 function EditCell({value,onSave,type="text",suggest,upper,multi,display,t,style,placeholder}){
   const [ed,setEd]=useState(false);const [v,setV]=useState("");
@@ -315,6 +334,11 @@ function Main(){
     const m={};
     orders.filter(o=>isDat(o)&&o.paid).forEach(o=>{(m[o.tenKhach]=m[o.tenKhach]||[]).push(o);});
     return Object.entries(m).map(([name,items])=>({name,items,ship:items.reduce((s,x)=>s+(x.ship||0),0),total:items.reduce((s,x)=>s+x.gia*x.soLuong+(x.ship||0),0)}));
+  },[orders]);
+  const customers=useMemo(()=>{ // khách cũ: tên + link FB mới nhất (orders xếp mới → cũ)
+    const m=new Map();
+    orders.forEach(o=>{const n=String(o.tenKhach||"").trim();if(!n)return;const c=m.get(n);if(!c)m.set(n,{name:n,link:String(o.linkFb||"").trim(),n:1});else{c.n++;if(!c.link&&o.linkFb)c.link=String(o.linkFb).trim();}});
+    return [...m.values()];
   },[orders]);
   const stats=useMemo(()=>{
     const dat=orders.filter(isDat);
@@ -408,13 +432,13 @@ function Main(){
     {toast&&<div style={{position:"fixed",top:12,left:"50%",transform:"translateX(-50%)",background:"#1E293B",color:"#fff",padding:"8px 16px",borderRadius:20,fontSize:12,fontWeight:600,zIndex:200,whiteSpace:"nowrap",boxShadow:"0 4px 14px rgba(0,0,0,.3)"}}>{toast}</div>}
 
     <Modal open={mAdd} onClose={()=>setMAdd(false)} title="✏️ Thêm đơn" t={t}>
-      {mAdd&&<OrderForm products={products} t={t} onClose={()=>setMAdd(false)} onSave={async d=>{
+      {mAdd&&<OrderForm products={products} customers={customers} t={t} onClose={()=>setMAdd(false)} onSave={async d=>{
         const r=await POST({action:"add",...d});
         if(r.error)msg("⚠️ "+r.error);else{msg("✅ Đã thêm đơn");load(true);}
       }}/>}
     </Modal>
     <Modal open={!!mEdit} onClose={()=>setMEdit(null)} title="✏️ Sửa đơn" t={t}>
-      {mEdit&&<OrderForm order={mEdit} products={products} t={t} onClose={()=>setMEdit(null)} onSave={async d=>{
+      {mEdit&&<OrderForm order={mEdit} products={products} customers={customers} t={t} onClose={()=>setMEdit(null)} onSave={async d=>{
         const r=await POST({action:"update",id:mEdit.id,...d});
         if(r.error)msg("⚠️ "+r.error);else{msg("💾 Đã lưu");load(true);}
       }}/>}
