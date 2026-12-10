@@ -27,6 +27,8 @@ let API_KEY=localStorage.getItem("od_api_key")||"";
 const ST=["Chưa đặt","Đã đặt","Đã đòi tiền"];
 const STC={"Chưa đặt":"#D97706","Đã đặt":"#16A34A","Đã đòi tiền":"#7C3AED"};
 const isDat=o=>o.trangThai!=="Chưa đặt"; // Đã đặt hoặc Đã đòi tiền
+const PAID="Đã CK"; // nhóm lọc riêng: đơn đã chuyển khoản
+const inFilt=(o,f)=>f==="Tất cả"||(f===PAID?isDat(o)&&o.paid:o.trangThai===f&&!(isDat(o)&&o.paid));
 const LT={bg:"#F8FAFC",sf:"#fff",tx:"#1E293B",dm:"#94A3B8",bd:"#EAEDF3",inp:"#F8FAFC",ac:"#7C3AED",ab:"#F3EEFF",pk:"#E8567F"};
 const DK={bg:"#0F172A",sf:"#1E293B",tx:"#F1F5F9",dm:"#64748B",bd:"#334155",inp:"#1E293B",ac:"#A78BFA",ab:"#1E1B4B",pk:"#F472B6"};
 const fmt=n=>Number(n||0).toLocaleString("vi-VN");
@@ -317,7 +319,7 @@ function Main(){
   },[orders]);
   const filtered=useMemo(()=>{
     let L=orders;
-    if(filt!=="Tất cả")L=L.filter(o=>o.trangThai===filt);
+    L=L.filter(o=>inFilt(o,filt));
     if(search.trim()){const q=search.trim().toLowerCase();L=L.filter(o=>{const tot=o.gia*o.soLuong+(o.ship||0);return [o.tenKhach,o.linkFb,o.maSP,o.maDon,o.ngayTao,o.tenSP,o.soLuong,o.gia,fmt(o.gia),o.ship,fmt(o.ship),tot,fmt(tot),o.trangThai,isDat(o)?(o.paid?"đã ck":"chờ ck"):"",o.note,o.createdBy,o.datBy].join(" | ").toLowerCase().includes(q);});}
     return L;
   },[orders,filt,search]);
@@ -460,7 +462,7 @@ function Main(){
 
         {tab==="orders"&&<div>
           <div style={{display:"flex",gap:6,marginBottom:10,flexWrap:"wrap",alignItems:"center"}}>
-            {["Tất cả",...ST].map(s=>{const n=s==="Tất cả"?orders.length:orders.filter(o=>o.trangThai===s).length;const on=filt===s;const c=STC[s]||t.ac;
+            {["Tất cả",...ST,PAID].map(s=>{const n=orders.filter(o=>inFilt(o,s)).length;const on=filt===s;const c=s===PAID?"#059669":STC[s]||t.ac;
               return <button key={s} onClick={()=>setFilt(s)} style={{padding:"5px 11px",borderRadius:16,border:`1.5px solid ${on?c:t.bd}`,background:on?c+"18":t.sf,color:on?c:t.dm,fontSize:11,fontWeight:700,cursor:"pointer"}}>{s} ({n})</button>;})}
             <div style={{flex:1,minWidth:150,position:"relative"}}>
               <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Tìm mọi thứ: tên, link FB, mã SP, mã đơn, giá..." style={{width:"100%",boxSizing:"border-box",padding:"7px 34px 7px 12px",borderRadius:16,border:`1.5px solid ${t.bd}`,fontSize:12,background:t.sf,color:t.tx}}/>
