@@ -27,6 +27,13 @@ let API_KEY=localStorage.getItem("od_api_key")||"";
 const ST=["Chưa đặt","Đã đặt","Đã đòi tiền"];
 const STC={"Chưa đặt":"#D97706","Đã đặt":"#16A34A","Đã đòi tiền":"#7C3AED"};
 const isDat=o=>o.trangThai!=="Chưa đặt"; // Đã đặt hoặc Đã đòi tiền
+// tìm kiếm: không phân biệt dấu/hoa thường, gõ sai 1 ký tự trong tên vẫn ra
+const norm=x=>String(x??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/Đ/g,"d").toLowerCase();
+const near=(w,k)=>{ // w (1 chữ trong tên) giống k sai lệch ≤1 ký tự (thiếu/thừa/sai), hoặc w bắt đầu bằng k sai 1 ký tự
+  if(Math.abs(w.length-k.length)>1&&!(w.length>k.length))return false;
+  const ed=(a,b)=>{const m=a.length,n=b.length;if(Math.abs(m-n)>1)return 2;let i=0,j=0,e=0;while(i<m&&j<n){if(a[i]===b[j]){i++;j++;continue;}if(++e>1)return 2;if(m>n)i++;else if(n>m)j++;else{i++;j++;}}return e+(m-i)+(n-j);};
+  return ed(w,k)<=1||(w.length>k.length&&ed(w.slice(0,k.length),k)<=1);
+};
 const PAID="Đã CK"; // nhóm lọc riêng: đơn đã chuyển khoản
 const inFilt=(o,f)=>f==="Tất cả"||(f===PAID?isDat(o)&&o.paid:o.trangThai===f&&!(isDat(o)&&o.paid));
 const LT={bg:"#F8FAFC",sf:"#fff",tx:"#1E293B",dm:"#94A3B8",bd:"#EAEDF3",inp:"#F8FAFC",ac:"#7C3AED",ab:"#F3EEFF",pk:"#E8567F"};
@@ -320,7 +327,8 @@ function Main(){
   const filtered=useMemo(()=>{
     let L=orders;
     L=L.filter(o=>inFilt(o,filt));
-    if(search.trim()){const q=search.trim().toLowerCase();L=L.filter(o=>{const tot=o.gia*o.soLuong+(o.ship||0);return [o.tenKhach,o.linkFb,o.maSP,o.maDon,o.ngayTao,o.tenSP,o.soLuong,o.gia,fmt(o.gia),o.ship,fmt(o.ship),tot,fmt(tot),o.trangThai,isDat(o)?(o.paid?"đã ck":"chờ ck"):"",o.note,o.createdBy,o.datBy].join(" | ").toLowerCase().includes(q);});}
+    if(search.trim()){const toks=norm(search).split(/\s+/).filter(Boolean);L=L.filter(o=>{const tot=o.gia*o.soLuong+(o.ship||0);const hay=norm([o.tenKhach,o.linkFb,o.maSP,o.maDon,o.ngayTao,o.tenSP,o.soLuong,o.gia,fmt(o.gia),o.ship,fmt(o.ship),tot,fmt(tot),o.trangThai,isDat(o)?(o.paid?"đã ck":"chờ ck"):"",o.note,o.createdBy,o.datBy].join(" | "));const nameW=norm(o.tenKhach).split(/\s+/);
+      return toks.every(k=>hay.includes(k)||(k.length>=3&&nameW.some(w=>near(w,k))));});}
     return L;
   },[orders,filt,search]);
 
