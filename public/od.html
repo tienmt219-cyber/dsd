@@ -295,7 +295,7 @@ function Main(){
   const [dark,setDark]=useState(()=>{try{return localStorage.getItem("od_dark")==="1"}catch(e){return false}});
   const t=dark?DK:LT;
   const mob=typeof window!=="undefined"&&window.innerWidth<768;
-  const [tab,setTab]=useState(()=>ls.get("od_tab")||"orders");
+  const [tab,setTab]=useState(()=>{const x=ls.get("od_tab");return x&&x!=="ck"?x:"orders";}); // tab Đòi tiền đã bỏ
   useEffect(()=>{ls.set("od_tab",tab);},[tab]);
   const [role,setRole]=useState("staff");const [me,setMe]=useState("");const [staff,setStaff]=useState([]);const [logs,setLogs]=useState([]);
   const [per,setPer]=useState("day");const [logWho,setLogWho]=useState("Tất cả");const [nsName,setNsName]=useState("");const [nsPass,setNsPass]=useState("");
@@ -420,7 +420,6 @@ function Main(){
 
   const NAV=[
     {id:"orders",icon:"📋",l:"Đơn",n:orders.length},
-    {id:"ck",icon:"💳",l:"Đòi tiền",n:ckList.length},
     {id:"catalog",icon:"🏷️",l:"SP",n:products.length},
     ...(role==="admin"?[{id:"rev",icon:"📊",l:"Doanh thu"},{id:"team",icon:"👥",l:"Nhân viên",n:staff.filter(x=>x.active).length}]:[]),
   ];
