@@ -99,13 +99,19 @@ async function useSurplus(maSP: string, size: string, color: string, qty: number
   return { tt: found.trangThai || "Về kho", matched };
 }
 
-async function addOrUpdateSurplus(maSP: string, size: string, color: string, qty: number, tt: string) {
+async function addOrUpdateSurplus(maSP: string, size: string, color: string, qty: number, tt: string, replaceExpected = false) {
   const found = await findSurplus(maSP, size, color);
   const today = todayStr();
   if (found) {
+    // ★ FIX đếm 2 lần: khi hàng THỰC TẾ về kho (replaceExpected=true) mà record dư cũ
+    // đang là "dư dự kiến" (Chờ hàng/Đang ship — tạo lúc đặt GZ) → THAY THẾ bằng số
+    // thực tế thay vì cộng dồn. Ví dụ: đặt 8 cần 2 → dư dự kiến 6 (Chờ hàng);
+    // hàng về nhập 8, khớp 2 đơn, thừa 6 → dư = 6 (Về kho), KHÔNG phải 6+6=12.
+    const isExpected = ["Chờ hàng", "Đang ship"].includes(found.trangThai || "");
+    const newSl = replaceExpected && isExpected ? qty : found.sl + qty;
     await prisma.dtSurplus.update({
       where: { id: found.id },
-      data: { sl: found.sl + qty, trangThai: tt, ngayTao: today },
+      data: { sl: newSl, trangThai: tt, ngayTao: today },
     });
   } else {
     await prisma.dtSurplus.create({
@@ -188,18 +194,22 @@ async function getFullData(skipCache = false) {
 }
 
 async function _buildFullData() {
-  const [orders, stock, catalog, addresses, surplus, emsBatches] = await Promise.all([
+  const [orders, stock, catalog, addresses, surplus, emsBatches, settingRows] = await Promise.all([
     prisma.dtOrder.findMany({ orderBy: { rowIndex: "asc" } }),
     prisma.dtStock.findMany({ orderBy: { id: "asc" } }),
     prisma.dtCatalog.findMany(),
     prisma.dtAddress.findMany(),
     prisma.dtSurplus.findMany(),
     prisma.dtEmsBatch.findMany({ orderBy: { createdAt: "desc" } }),
+    prisma.dtSetting.findMany(),
   ]);
+  const settings: Record<string, string> = {};
+  for (const s of settingRows) settings[s.key] = s.value;
 
   return {
     success: true,
     _check: "v4.0.0",
+    settings,
     orders: orders
       .filter((o) => o.trangThai !== "Đã xoá" && o.trangThai !== "Lưu trữ")
       .map((o) => ({
@@ -566,6 +576,7 @@ export async function POST(request: NextRequest) {
           const existing = order.note ?? "";
           if (existing && !note.includes(existing)) note = existing + (note ? " " + note : "");
           if (!note.includes("📮SENT")) note = (note ? note + " " : "") + "📮SENT " + today;
+          if (body.autoCK && !note.includes("💰CK")) note = (note ? note + " " : "") + "💰CK " + today;
 
           await prisma.dtOrder.update({ where: { rowIndex: ri }, data: { trangThai: "Đã gửi", note: note.trim() || null } });
           ok++;
@@ -691,12 +702,13 @@ export async function POST(request: NextRequest) {
         const updated: string[] = [];
         for (const match of matches) {
           if (remaining <= 0) break;
+          if (match.soLuong > remaining) continue; // ★ FIX: không đủ hàng cho đơn này → bỏ qua (tránh trừ âm)
           await prisma.dtOrder.update({ where: { rowIndex: match.rowIndex }, data: { trangThai: "Về kho" } });
           updated.push(match.tenKhach);
           remaining -= match.soLuong;
         }
 
-        if (remaining > 0) await addOrUpdateSurplus(maSP, size, color, remaining, "Về kho");
+        if (remaining > 0) await addOrUpdateSurplus(maSP, size, color, remaining, "Về kho", true);
         await updateSurplusTT(maSP, size, color, "Về kho");
 
         result = { success: true, stocked: qty, matched: updated.length, customers: updated, remaining: Math.max(remaining, 0) };
@@ -762,6 +774,16 @@ export async function POST(request: NextRequest) {
         } else if (maSP) {
           await prisma.dtCatalog.update({ where: { maSP }, data: updateData });
         }
+        result = { success: true };
+        break;
+      }
+
+      // ══════ saveSetting ══════
+      case "saveSetting": {
+        const key = String(body.key ?? "").trim();
+        if (!key) return json({ error: "Thiếu key" });
+        const value = String(body.value ?? "");
+        await prisma.dtSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
         result = { success: true };
         break;
       }
@@ -978,7 +1000,7 @@ export async function POST(request: NextRequest) {
           }
 
           if (remaining > 0) {
-            await addOrUpdateSurplus(maSP, size, color, remaining, "Về kho");
+            await addOrUpdateSurplus(maSP, size, color, remaining, "Về kho", true);
             surplusList.push(`${maSP} ${size} ${color} x${remaining}`);
           }
           await updateSurplusTT(maSP, size, color, "Về kho");
@@ -1042,18 +1064,20 @@ export async function POST(request: NextRequest) {
 
       // ══════ editCatalog (kept for frontend compat) ══════
       case "editCatalog": {
+        const existing = await prisma.dtCatalog.findUnique({ where: { maSP: body.maSP as string } });
+        if (!existing) return json({ error: `Không tìm thấy SP ${body.maSP}` });
         const updateData: Record<string, unknown> = {};
         if (body.tenSP !== undefined) updateData.tenSP = body.tenSP;
-        if (body.giaBan !== undefined) {
-          updateData.giaBan = Number(body.giaBan);
-          const giaNhap = body.giaMua != null ? Number(body.giaMua) : undefined;
-          if (giaNhap !== undefined) {
-            updateData.giaMua = giaNhap;
-            updateData.loiNhuan = Number(body.giaBan) - giaNhap;
-            updateData.margin = Number(body.giaBan) > 0 ? (Number(body.giaBan) - giaNhap) / Number(body.giaBan) : 0;
-          }
-        }
+        if (body.giaBan !== undefined) updateData.giaBan = Number(body.giaBan);
         if (body.giaMua !== undefined) updateData.giaMua = Number(body.giaMua);
+        // ★ FIX: LUÔN tính lại lãi + margin khi giá bán HOẶC giá nhập thay đổi
+        // (trước đây chỉ sửa giá nhập thì lãi/margin không được cập nhật)
+        if (body.giaBan !== undefined || body.giaMua !== undefined) {
+          const giaBan = body.giaBan !== undefined ? Number(body.giaBan) : existing.giaBan;
+          const giaMua = body.giaMua !== undefined ? Number(body.giaMua) : (existing.giaMua ?? 0);
+          updateData.loiNhuan = giaBan - giaMua;
+          updateData.margin = giaBan > 0 && giaMua > 0 ? (giaBan - giaMua) / giaBan : 0;
+        }
         if (body.link !== undefined) updateData.image = body.link;
         if (body.image !== undefined) updateData.image = body.image;
         await prisma.dtCatalog.update({ where: { maSP: body.maSP as string }, data: updateData });
