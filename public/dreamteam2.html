@@ -1504,7 +1504,7 @@ function CKTab({orders,ckView,setCkView,doCK,doUnCK,doUnship,busy,t,bank,msg,set
   const allSent=orders.filter(o=>o["TRẠNG THÁI"]==="Đã gửi");
   const chuaCK=allSent.filter(o=>!(o._note||"").includes("💰CK"));
   const daCK=allSent.filter(o=>(o._note||"").includes("💰CK"));
-  const groupBy=(list)=>{const m={};list.forEach(o=>{const n=String(o["Tên khách"]||"").trim();const fb=String(o["Link fb"]||"").trim();const key=n+"|"+normalizeFB(fb||"");if(!m[key])m[key]={items:[],rev:0,fb:fb,name:n,_last:"",_ri:0};m[key].items.push(o);m[key].rev+=(Number(o["Giá sp"])||0)*Number(o["Số lượng"]||0);const _d=String(o["NGÀY OD"]||"").slice(0,10);if(_d>m[key]._last)m[key]._last=_d;const _ri=Number(o._rowIndex)||0;if(_ri>m[key]._ri)m[key]._ri=_ri;});return Object.entries(m).sort((a,b)=>b[1]._last!==a[1]._last?(b[1]._last>a[1]._last?1:-1):b[1]._ri-a[1]._ri);};
+  const groupBy=(list)=>{const m={};list.forEach(o=>{const n=String(o["Tên khách"]||"").trim();const fb=String(o["Link fb"]||"").trim();const key=n+"|"+normalizeFB(fb||"");if(!m[key])m[key]={items:[],rev:0,fb:fb,name:n,_last:"",_ri:0};m[key].items.push(o);m[key].rev+=(Number(o["Giá sp"])||0)*Number(o["Số lượng"]||0);const _sm=(o._note||"").match(/📮SENT (\d{4}-\d{2}-\d{2})/);const _d=_sm?_sm[1]:String(o["NGÀY OD"]||"").slice(0,10);if(_d>m[key]._last)m[key]._last=_d;const _ri=Number(o._rowIndex)||0;if(_ri>m[key]._ri)m[key]._ri=_ri;});return Object.entries(m).sort((a,b)=>b[1]._last!==a[1]._last?(b[1]._last>a[1]._last?1:-1):b[1]._ri-a[1]._ri);};
   const _ckQ=ckSearch.trim().toLowerCase();
   const _ckFilter=(grp)=>_ckQ?grp.filter(([name,c])=>c.name.toLowerCase().includes(_ckQ)||c.items.some(o=>String(o["Mã SP"]||"").toLowerCase().includes(_ckQ)||String(o["Tên Sp"]||"").toLowerCase().includes(_ckQ))):grp;
   const chuaCKgrp=_ckFilter(groupBy(chuaCK));
@@ -1540,7 +1540,7 @@ function CKTab({orders,ckView,setCkView,doCK,doUnCK,doUnship,busy,t,bank,msg,set
           <Avatar name={name} fb={c.fb} size={28}/>
           <div style={{flex:1}}>
             <div style={{fontWeight:700,color:t.tx,cursor:"pointer"}} onClick={()=>setMCust({name:c.name,fb:c.fb||""})}>{c.name}</div>
-            <div style={{fontSize:10,color:"#DC2626",fontWeight:600}}>{c.items.length} món · ¥{fmt(c.rev)}{sentDays>0?` · ${sentDays} ngày`:""}</div>
+            <div style={{fontSize:10,color:"#DC2626",fontWeight:600}}>{c.items.length} món · ¥{fmt(c.rev)}{c._last?` · 📮 gửi ${c._last.slice(8,10)}/${c._last.slice(5,7)}`:""}{sentDays>0?` · ${sentDays} ngày`:""}</div>
           </div>
           {sentDays>=7&&<span style={{fontSize:9,padding:"2px 6px",borderRadius:4,background:"#DC2626",color:"#fff",fontWeight:700}}>QUÁ HẠN</span>}
         </div>
@@ -1571,7 +1571,7 @@ function CKTab({orders,ckView,setCkView,doCK,doUnCK,doUnship,busy,t,bank,msg,set
           <Avatar name={name} fb={c.fb} size={24}/>
           <div style={{flex:1}}>
             <span style={{fontWeight:600,color:t.tx,cursor:"pointer"}} onClick={()=>setMCust({name:c.name,fb:c.fb||""})}>{c.name}</span>
-            <span style={{fontSize:10,color:"#16A34A",marginLeft:6}}>{c.items.length} món · ¥{fmt(c.rev)} ✅</span>
+            <span style={{fontSize:10,color:"#16A34A",marginLeft:6}}>{c.items.length} món · ¥{fmt(c.rev)}{c._last?` · 📮 gửi ${c._last.slice(8,10)}/${c._last.slice(5,7)}`:""} ✅</span>
           </div>
         </div>
         {c.fb&&<div style={{display:"flex",alignItems:"center",gap:6,marginBottom:4,marginLeft:32,padding:"5px 8px",background:"#fff",borderRadius:6,border:"1px solid #A7F3D0"}}>
