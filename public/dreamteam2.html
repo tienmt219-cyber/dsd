@@ -1504,7 +1504,7 @@ function CKTab({orders,ckView,setCkView,doCK,doUnCK,doUnship,busy,t,bank,msg,set
   const allSent=orders.filter(o=>o["TRẠNG THÁI"]==="Đã gửi");
   const chuaCK=allSent.filter(o=>!(o._note||"").includes("💰CK"));
   const daCK=allSent.filter(o=>(o._note||"").includes("💰CK"));
-  const groupBy=(list)=>{const m={};list.forEach(o=>{const n=String(o["Tên khách"]||"").trim();const fb=String(o["Link fb"]||"").trim();const key=n+"|"+normalizeFB(fb||"");if(!m[key])m[key]={items:[],rev:0,fb:fb,name:n};m[key].items.push(o);m[key].rev+=(Number(o["Giá sp"])||0)*Number(o["Số lượng"]||0);});return Object.entries(m).sort((a,b)=>b[1].rev-a[1].rev);};
+  const groupBy=(list)=>{const m={};list.forEach(o=>{const n=String(o["Tên khách"]||"").trim();const fb=String(o["Link fb"]||"").trim();const key=n+"|"+normalizeFB(fb||"");if(!m[key])m[key]={items:[],rev:0,fb:fb,name:n,_last:0};m[key].items.push(o);m[key].rev+=(Number(o["Giá sp"])||0)*Number(o["Số lượng"]||0);const _ri=Number(o._rowIndex)||0;if(_ri>m[key]._last)m[key]._last=_ri;});return Object.entries(m).sort((a,b)=>b[1]._last-a[1]._last);};
   const _ckQ=ckSearch.trim().toLowerCase();
   const _ckFilter=(grp)=>_ckQ?grp.filter(([name,c])=>c.name.toLowerCase().includes(_ckQ)||c.items.some(o=>String(o["Mã SP"]||"").toLowerCase().includes(_ckQ)||String(o["Tên Sp"]||"").toLowerCase().includes(_ckQ))):grp;
   const chuaCKgrp=_ckFilter(groupBy(chuaCK));
@@ -1566,14 +1566,23 @@ function CKTab({orders,ckView,setCkView,doCK,doUnCK,doUnship,busy,t,bank,msg,set
 
     {ckView==="da"&&<>
       {daCKgrp.length===0&&<div style={{textAlign:"center",padding:20,color:t.dm}}>Chưa ai CK</div>}
-      {daCKgrp.map(([name,c],i)=><div key={i} style={{background:"#D1FAE5",borderRadius:10,padding:10,marginBottom:6,borderLeft:"4px solid #16A34A"}}>
+      {daCKgrp.map(([name,c],i)=>{const isPhone=c.fb.startsWith("📱");return <div key={i} style={{background:"#D1FAE5",borderRadius:10,padding:10,marginBottom:6,borderLeft:"4px solid #16A34A"}}>
         <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
           <Avatar name={name} fb={c.fb} size={24}/>
           <div style={{flex:1}}>
-            <span style={{fontWeight:600,color:t.tx}}>{c.name}</span>
+            <span style={{fontWeight:600,color:t.tx,cursor:"pointer"}} onClick={()=>setMCust({name:c.name,fb:c.fb||""})}>{c.name}</span>
             <span style={{fontSize:10,color:"#16A34A",marginLeft:6}}>{c.items.length} món · ¥{fmt(c.rev)} ✅</span>
           </div>
         </div>
+        {c.fb&&<div style={{display:"flex",alignItems:"center",gap:6,marginBottom:4,marginLeft:32,padding:"5px 8px",background:"#fff",borderRadius:6,border:"1px solid #A7F3D0"}}>
+          {isPhone?<>
+            <span style={{fontSize:12}}>📱</span>
+            <a href={`tel:${c.fb.replace("📱","")}`} style={{flex:1,color:"#7C3AED",fontSize:12,fontWeight:600,textDecoration:"none"}}>{c.fb.replace("📱","")}</a>
+          </>:<>
+            <span style={{fontSize:12}}>💬</span>
+            <a href={c.fb.includes("facebook.com")?c.fb.replace("www.facebook.com","m.facebook.com")+"/messages":c.fb} target="_blank" rel="noopener" style={{flex:1,color:"#7C3AED",fontSize:12,fontWeight:600,textDecoration:"none",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{c.fb.replace("https://","").replace("www.facebook.com/","fb/").replace("m.facebook.com/","fb/")}</a>
+          </>}
+        </div>}
         <div style={{fontSize:10,color:t.dm,marginBottom:4,paddingLeft:32}}>
           {c.items.map((o,j)=><div key={j}>{o["Mã SP"]} {o["SIZE"]} {o["COLOR"]} x{o["Số lượng"]}</div>)}
         </div>
@@ -1581,7 +1590,7 @@ function CKTab({orders,ckView,setCkView,doCK,doUnCK,doUnship,busy,t,bank,msg,set
           <button onClick={()=>{if(!confirm(`Bỏ CK của ${c.name}? → Quay lại Chưa CK`))return;doUnCK(c.items,c.name);}} disabled={busy} style={{padding:"7px 12px",borderRadius:7,border:`1px solid #F59E0B`,background:"#FEF3C7",color:"#92400E",fontSize:11,fontWeight:600,cursor:"pointer"}}>↩ Bỏ CK</button>
           <button onClick={async()=>{if(!confirm(`↩ Hoàn tác ${c.name}: bỏ CK + quay về Về kho?`))return;await doUnCK(c.items,c.name);await doUnship(c.items);}} disabled={busy} style={{padding:"7px 12px",borderRadius:7,border:`1px solid ${t.bd}`,background:t.sf,color:"#D97706",fontSize:11,fontWeight:600,cursor:"pointer"}}>↩ Về kho</button>
         </div>
-      </div>)}
+      </div>;})}
     </>}
   </div>;
 }
