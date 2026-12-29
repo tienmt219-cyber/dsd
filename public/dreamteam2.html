@@ -1504,7 +1504,7 @@ function CKTab({orders,ckView,setCkView,doCK,doUnCK,doUnship,busy,t,bank,msg,set
   const allSent=orders.filter(o=>o["TRẠNG THÁI"]==="Đã gửi");
   const chuaCK=allSent.filter(o=>!(o._note||"").includes("💰CK"));
   const daCK=allSent.filter(o=>(o._note||"").includes("💰CK"));
-  const groupBy=(list)=>{const m={};list.forEach(o=>{const n=String(o["Tên khách"]||"").trim();const fb=String(o["Link fb"]||"").trim();const key=n+"|"+normalizeFB(fb||"");if(!m[key])m[key]={items:[],rev:0,fb:fb,name:n,_last:0};m[key].items.push(o);m[key].rev+=(Number(o["Giá sp"])||0)*Number(o["Số lượng"]||0);const _ri=Number(o._rowIndex)||0;if(_ri>m[key]._last)m[key]._last=_ri;});return Object.entries(m).sort((a,b)=>b[1]._last-a[1]._last);};
+  const groupBy=(list)=>{const m={};list.forEach(o=>{const n=String(o["Tên khách"]||"").trim();const fb=String(o["Link fb"]||"").trim();const key=n+"|"+normalizeFB(fb||"");if(!m[key])m[key]={items:[],rev:0,fb:fb,name:n,_last:"",_ri:0};m[key].items.push(o);m[key].rev+=(Number(o["Giá sp"])||0)*Number(o["Số lượng"]||0);const _d=String(o["NGÀY OD"]||"").slice(0,10);if(_d>m[key]._last)m[key]._last=_d;const _ri=Number(o._rowIndex)||0;if(_ri>m[key]._ri)m[key]._ri=_ri;});return Object.entries(m).sort((a,b)=>b[1]._last!==a[1]._last?(b[1]._last>a[1]._last?1:-1):b[1]._ri-a[1]._ri);};
   const _ckQ=ckSearch.trim().toLowerCase();
   const _ckFilter=(grp)=>_ckQ?grp.filter(([name,c])=>c.name.toLowerCase().includes(_ckQ)||c.items.some(o=>String(o["Mã SP"]||"").toLowerCase().includes(_ckQ)||String(o["Tên Sp"]||"").toLowerCase().includes(_ckQ))):grp;
   const chuaCKgrp=_ckFilter(groupBy(chuaCK));
