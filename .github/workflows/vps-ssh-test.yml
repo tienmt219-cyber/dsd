@@ -17,30 +17,8 @@ jobs:
           mkdir -p ~/.ssh && printf '%s\n' "$KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
           ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 root@45.77.28.47 'bash -s' <<'REMOTE' | sed -E 's/key=[^& "]*/key=***/g; s/([0-9]{1,3}\.){3}[0-9]{1,3}/x.x.x.x/g'
           echo "== Kiểm tra lệch giá đơn chờ CK (read-only, không in tên khách)"
-          python3 - <<'PY'
-          import sqlite3,json,collections
-          c=sqlite3.connect("file:/root/dsd/dev3.db?mode=ro",uri=True)
-          R=c.execute("select id,maSP,gia,soLuong,ship,chiTiet,trangThai,paid,ngayTao,tenSP from OdOrder").fetchall()
-          print("tong dong:",len(R))
-          st=collections.Counter(r[6] for r in R);print("theo trang thai:",dict(st))
-          tot=lambda r:r[2]*r[3]+r[4]
-          print("tong tien tat ca:",sum(tot(r) for r in R))
-          dat=[r for r in R if r[6]!="Chưa đặt"]
-          print("doanh thu (da dat+da doi):",sum(tot(r) for r in dat),"da thu:",sum(tot(r) for r in dat if r[7]),"cho:",sum(tot(r) for r in dat if not r[7]))
-          nsp=0;nsl=0
-          for r in R:
-              ct=json.loads(r[5]) if r[5] else None
-              if ct: nsp+=len(ct);nsl+=sum(l["sl"] for l in ct)
-              else:
-                  k=len([x for x in r[1].split("\n") if x.strip()]);nsp+=k;nsl+=r[3] if k==1 else k
-          print("so SP (dong ma):",nsp,"tong SL:",nsl)
-          print("gia=0:",[(r[0],r[6],r[1].replace("\n",",")) for r in R if r[2]==0])
-          lg=[r for r in R if not r[5] and len([x for x in r[1].split("\n") if x.strip()])>1]
-          print("nhieu ma khong chiTiet:",len(lg),[(r[0],r[1].replace("\n",","),r[2],r[3]) for r in lg][:30])
-          z=[(r[0],l["sp"]) for r in R if r[5] for l in json.loads(r[5]) if not l["gia"]]
-          print("dong chiTiet gia 0:",z[:30])
-          ml=[(r[0],r[1].replace("\n",","),r[3],r[9].replace("\n",",")[:40]) for r in R if not r[5] and r[3]>1]
-          print("SL>1 khong chiTiet:",len(ml),ml[:10])
-          print("theo thang:",sorted(collections.Counter((r[8] or "?")[:7] for r in R).items()))
-          PY
+          echo "== HTTP"; for u in /dreamteam.html /dreamteam2.html /od.html /od2.html /api/od2; do echo "$u $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000$u)"; done
+          echo "od2.html title: $(curl -s http://127.0.0.1:3000/od2.html | grep -o '<title>[^<]*')"
+          echo "== DB"; ls -la /root/dsd/dev*.db | awk '{print $5,$9}'
+          for d in dev3 dev4; do echo "$d OdOrder: $(sqlite3 "file:/root/dsd/$d.db?mode=ro" 'select count(*) from OdOrder')"; done
           REMOTE
