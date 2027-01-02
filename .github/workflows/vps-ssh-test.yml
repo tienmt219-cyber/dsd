@@ -17,8 +17,11 @@ jobs:
           mkdir -p ~/.ssh && printf '%s\n' "$KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
           ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 root@45.77.28.47 'bash -s' <<'REMOTE' | sed -E 's/key=[^& "]*/key=***/g; s/([0-9]{1,3}\.){3}[0-9]{1,3}/x.x.x.x/g'
           echo "== Kiểm tra lệch giá đơn chờ CK (read-only, không in tên khách)"
-          echo "== HTTP"; for u in /dreamteam.html /dreamteam2.html /od.html /od2.html /api/od2; do echo "$u $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000$u)"; done
-          echo "od2.html title: $(curl -s http://127.0.0.1:3000/od2.html | grep -o '<title>[^<]*')"
-          echo "== DB"; ls -la /root/dsd/dev*.db | awk '{print $5,$9}'
-          for d in dev3 dev4; do echo "$d OdOrder: $(sqlite3 "file:/root/dsd/$d.db?mode=ro" 'select count(*) from OdOrder')"; done
+          echo "== DISK"; df -h / /root 2>/dev/null | uniq
+          echo "== RAM"; free -m; nproc
+          echo "== TOP dirs"; du -sh /root/dsd /root/dsd/node_modules /root/dsd/.next /root/dsd-backups /root/.pm2/logs /root/.npm /var/log /var/lib/docker /tmp 2>/dev/null
+          echo "== backups count"; ls /root/dsd-backups 2>/dev/null | wc -l
+          echo "== big files >100M"; find / -xdev -type f -size +100M -printf '%s %p\n' 2>/dev/null | sort -rn | head -10 | awk '{printf "%.0fMB %s\n",$1/1048576,$2}'
+          echo "== uptime"; uptime
+          echo "== cron"; crontab -l 2>/dev/null | grep -v '^#'
           REMOTE
