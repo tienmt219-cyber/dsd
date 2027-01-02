@@ -862,6 +862,21 @@ function App(){
     setBusy(false);
   };
 
+  // ★ Xoá khỏi danh sách Đã CK: chỉ gắn thẻ 🗂ẨN vào ghi chú — KHÔNG xoá đơn, doanh thu/lịch sử giữ nguyên
+  const doHideCK=async(customerItems,customerName)=>{
+    const rowSet=new Set(customerItems.map(o=>o._rowIndex));
+    setOrders(prev=>prev.map(o=>rowSet.has(o._rowIndex)&&!(o._note||"").includes("🗂ẨN")?{...o,_note:((o._note||"")+" 🗂ẨN").trim()}:o));
+    setBusy(true);let fail=0;
+    for(const o of customerItems){
+      if((o._note||"").includes("🗂ẨN"))continue;
+      const r=await POST({action:"editOrder",rowIndex:o._rowIndex,verify:{tenKhach:String(o["Tên khách"]||"").trim(),maSP:String(o["Mã SP"]||"")},fields:{note:((o._note||"")+" 🗂ẨN").trim()}});
+      if(r.error)fail++;
+    }
+    setBusy(false);
+    if(fail){msg(`⚠️ ${customerName}: ${fail} món chưa xoá được — tải lại thử lại`);load();}
+    else msg(`🗑 Đã xoá ${customerName} khỏi Đã CK`);
+  };
+
   const doUnCK=async(customerItems,customerName)=>{
     const rowSet=new Set(customerItems.map(o=>o._rowIndex));
     // 1. Optimistic update
@@ -1394,7 +1409,7 @@ function App(){
         {tab==="tools"&&<ToolsTab catalog={catalog} active={active} orders={orders} stock={stock} shipped={shipped} stats={stats} bank={bank} t={t} msg={msg} safePost={safePost} busy={busy}/>}
 
         {/* ĐÃ GỬI */}
-        {tab==="history"&&<CKTab orders={orders} ckView={ckView} setCkView={setCkView} doCK={doCK} doUnCK={doUnCK} doUnship={doUnship} busy={busy} t={t} bank={bank} msg={msg} setMCust={setMCust}/>}
+        {tab==="history"&&<CKTab orders={orders} ckView={ckView} setCkView={setCkView} doCK={doCK} doUnCK={doUnCK} doHideCK={doHideCK} doUnship={doUnship} busy={busy} t={t} bank={bank} msg={msg} setMCust={setMCust}/>}
         </>}
       </div>
     </div>
@@ -1408,11 +1423,11 @@ function App(){
 }
 
 // ═══ CK TAB (extracted component) ═══
-function CKTab({orders,ckView,setCkView,doCK,doUnCK,doUnship,busy,t,bank,msg,setMCust}){
+function CKTab({orders,ckView,setCkView,doCK,doUnCK,doHideCK,doUnship,busy,t,bank,msg,setMCust}){
   const [ckSearch,setCkSearch]=useState("");
   const allSent=orders.filter(o=>o["TRẠNG THÁI"]==="Đã gửi");
   const chuaCK=allSent.filter(o=>!(o._note||"").includes("💰CK"));
-  const daCK=allSent.filter(o=>(o._note||"").includes("💰CK"));
+  const daCK=allSent.filter(o=>(o._note||"").includes("💰CK")&&!(o._note||"").includes("🗂ẨN"));
   const groupBy=(list)=>{const m={};list.forEach(o=>{const n=String(o["Tên khách"]||"").trim();const fb=String(o["Link fb"]||"").trim();const key=n+"|"+normalizeFB(fb||"");if(!m[key])m[key]={items:[],rev:0,fb:fb,name:n,_last:"",_ri:0};m[key].items.push(o);m[key].rev+=(Number(o["Giá sp"])||0)*Number(o["Số lượng"]||0);const _sm=(o._note||"").match(/📮SENT (\d{4}-\d{2}-\d{2})/);const _d=_sm?_sm[1]:String(o["NGÀY OD"]||"").slice(0,10);if(_d>m[key]._last)m[key]._last=_d;const _ri=Number(o._rowIndex)||0;if(_ri>m[key]._ri)m[key]._ri=_ri;});return Object.entries(m).sort((a,b)=>b[1]._last!==a[1]._last?(b[1]._last>a[1]._last?1:-1):b[1]._ri-a[1]._ri);};
   const _ckQ=ckSearch.trim().toLowerCase();
   const _ckFilter=(grp)=>_ckQ?grp.filter(([name,c])=>c.name.toLowerCase().includes(_ckQ)||c.items.some(o=>String(o["Mã SP"]||"").toLowerCase().includes(_ckQ)||String(o["Tên Sp"]||"").toLowerCase().includes(_ckQ))):grp;
@@ -1498,6 +1513,7 @@ function CKTab({orders,ckView,setCkView,doCK,doUnCK,doUnship,busy,t,bank,msg,set
         <div style={{display:"flex",gap:4,paddingLeft:32}}>
           <button onClick={()=>{if(!confirm(`Bỏ CK của ${c.name}? → Quay lại Chưa CK`))return;doUnCK(c.items,c.name);}} disabled={busy} style={{padding:"7px 12px",borderRadius:7,border:`1px solid #F59E0B`,background:"#FEF3C7",color:"#92400E",fontSize:11,fontWeight:600,cursor:"pointer"}}>↩ Bỏ CK</button>
           <button onClick={async()=>{if(!confirm(`↩ Hoàn tác ${c.name}: bỏ CK + quay về Về kho?`))return;await doUnCK(c.items,c.name);await doUnship(c.items);}} disabled={busy} style={{padding:"7px 12px",borderRadius:7,border:`1px solid ${t.bd}`,background:t.sf,color:"#D97706",fontSize:11,fontWeight:600,cursor:"pointer"}}>↩ Về kho</button>
+          <button onClick={()=>{if(!confirm(`Xoá ${c.name} khỏi danh sách Đã CK?\n\nĐơn KHÔNG bị xoá — doanh thu, lịch sử vẫn giữ nguyên.`))return;doHideCK(c.items,c.name);}} disabled={busy} style={{padding:"7px 12px",borderRadius:7,border:"none",background:"#FEE2E2",color:"#DC2626",fontSize:11,fontWeight:700,cursor:"pointer",marginLeft:"auto"}}>🗑 Xoá</button>
         </div>
       </div>;})}
     </>}
